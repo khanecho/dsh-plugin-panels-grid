@@ -1,0 +1,630 @@
+/**
+ * Тесты браузерной половины dsh-panels-grid.
+ *
+ * Бандл грузится как в шелле: через `window.__ModuleLoader__.load`, с настоящим
+ * React и SSR-рендером (`react-dom/server`), поэтому тест ловит и ошибки
+ * разметки, и расхождения в пропсах слота. `react-dom` подменяется заглушкой
+ * портала там, где нужно отрендерить модалку настроек.
+ *
+ * Что здесь закреплено:
+ *  · запись встаёт в `sidebar.panellist` первой строкой и не перекрывает чужие
+ *    записи (никакого shadowing — иначе пропали бы чужие глифы);
+ *  · структурные правила CSS опираются только на тег nav, структуру списка и
+ *    собственный атрибут (никаких hashed-классов и имён чужих плагинов);
+ *  · глифы панелей relay-рендерятся как есть, а падающий глиф уходит в
+ *    монограмму, не роняя нашу запись;
+ *  · авторазмещение, overflow-чипы, rail-режим, персистентность раскладки.
+ *
+ * Запуск: node --test test/
+ */
+
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFileSync } from 'node:fs'
+
+import * as React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+
+const SLOT = 'sidebar.panellist'
+const PANEL_ID = 'panels-grid'
+const STORE_KEY = 'dsh-panels-grid.v1'
+
+/** Хранилище-заглушка: раскладку можно подготовить до рендера. */
+function fakeStorage() {
+  const store = new Map()
+  return {
+    store,
+    getItem(key) { return store.has(key) ? store.get(key) : null },
+    setItem(key, value) { store.set(key, String(value)) },
+    removeItem(key) { store.delete(key) },
+  }
+}
+
+/** Созданные бандлом <style>: по ним проверяются структурные правила. */
+const createdStyles = []
+
+/** Загрузить бандл клиента и вернуть его exports. */
+function loadBundle(options = {}) {
+  let captured
+  createdStyles.length = 0
+  const localStorageStub = fakeStorage()
+  const windowStub = {
+    __ModuleLoader__: { load: (definition) => { captured = definition } },
+    localStorage: localStorageStub,
+  }
+  globalThis.window = windowStub
+  globalThis.fetch = () => Promise.reject(new Error('сеть в тесте не нужна'))
+  globalThis.document = {
+    head: { appendChild: (node) => createdStyles.push(node) },
+    body: {},
+    createElement: () => ({
+      attributes: {},
+      textContent: '',
+      parentNode: { removeChild() {} },
+      setAttribute(name, value) { this.attributes[name] = value },
+    }),
+    addEventListener() {},
+    removeEventListener() {},
+  }
+  const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+  new Function('window', source)(windowStub)
+  assert.ok(captured, 'бандл не вызвал window.__ModuleLoader__.load')
+  assert.equal(captured.id, 'dsh-panels-grid')
+  const react = options.react ?? React
+  const reactDom = options.reactDom ?? { createPortal: () => null }
+  const exports = captured.factory((name) => {
+    if (name === 'react') return react
+    if (name === 'react-dom') return reactDom
+    throw new Error(`неожиданный require('${name}')`)
+  })
+  return { exports, localStorage: localStorageStub }
+}
+
+/** Поддельный клиентский ctx с реестром слотов. */
+function fakeClientCtx(winners = [], options = {}) {
+  const registrations = []
+  const holes = []
+  const effects = []
+  const dicts = []
+  const subscriptions = []
+  const selected = []
+  const expanded = { count: 0 }
+  const slots = {
+    inject(hole, callback) {
+      holes.push(hole)
+      const disposer = callback()
+      return typeof disposer === 'function' ? disposer : () => {}
+    },
+    register(definition, component) {
+      registrations.push({ definition, component })
+      return () => {}
+    },
+    entriesOfSlot(hole) {
+      return hole === SLOT ? winners : []
+    },
+    subscribe(hole, listener) {
+      subscriptions.push({ hole, listener })
+      return () => {}
+    },
+  }
+  // Источник `panelInfo` сервиса `layout`: то же состояние, что в ядре
+  // (`{ activePanelId }`), только без стора.
+  const panelState = { activePanelId: options.activePanelId ?? null }
+  const layout = {
+    selectPanel(id) {
+      selected.push(id)
+      panelState.activePanelId = id
+    },
+    toggleSidebar() { expanded.count += 1 },
+  }
+  if (options.panelInfo !== false) {
+    layout.panelInfo = { getSnapshot: () => ({ activePanelId: panelState.activePanelId }) }
+  }
+  const locale = {
+    bind(namespace) {
+      return (key) => {
+        for (const entry of dicts) {
+          if (entry.namespace === namespace && entry.locale === 'en') return entry.dict[key] ?? key
+        }
+        return key
+      }
+    },
+    register(namespace, localeId, dict) {
+      dicts.push({ namespace, locale: localeId, dict })
+      return () => {}
+    },
+  }
+  const ctx = {
+    slots,
+    layout,
+    locale,
+    effect(fn, label) {
+      effects.push(label)
+      const disposer = fn()
+      return typeof disposer === 'function' ? disposer : () => {}
+    },
+  }
+  return { ctx, registrations, holes, effects, dicts, subscriptions, selected, expanded }
+}
+
+/** Панель-победитель ячейки слота с глифом-заглушкой. */
+function panel(id, label, component) {
+  return {
+    id,
+    label,
+    entry: {
+      options: { id, label, order: 0 },
+      component: component ?? ((props) => React.createElement('span', { 'data-glyph': props.size })),
+    },
+  }
+}
+
+/** Записи реестра слота: `entriesOfSlot` отдаёт именно их, не обёртки теста. */
+function entriesOf(panels) {
+  return panels.map((item) => item.entry)
+}
+
+/** Селектор-хук слота: активная панель задаётся тестом. */
+function fakeUsePanelInfo(activeId) {
+  return (selector) => selector({ activePanelId: activeId })
+}
+
+/** React, у которого N-й вызов useState принудительно возвращает value. */
+function reactWithStateAt(callIndex, value) {
+  let calls = 0
+  return {
+    ...React,
+    useState(initial) {
+      calls += 1
+      const resolved = typeof initial === 'function' ? initial() : initial
+      return [calls === callIndex ? value : resolved, () => {}]
+    },
+  }
+}
+
+/**
+ * React с записью всех созданных элементов: по ним проверяется обёртка глифа
+ * в error boundary (SSR этой сборки ошибки рендера boundary'ом не ловит, поэтому
+ * контракт boundary проверяется напрямую).
+ * @returns `{ react, elements }`.
+ */
+function reactWithElementCapture() {
+  const elements = []
+  const react = {
+    ...React,
+    createElement(...args) {
+      const element = React.createElement(...args)
+      elements.push(element)
+      return element
+    },
+  }
+  return { react, elements }
+}
+
+/**
+ * React-заглушка с записью созданных элементов и персистентным состоянием
+ * useState. Так можно вызвать обработчики плитки (dragstart/drop) и увидеть,
+ * что именно записалось в раскладку.
+ * Порядок useState в PanelsGrid: 0 storedAtMount, 1 layout, 2 panels,
+ * 3 editing, 4 settingsOpen, 5 dragFrom, 6 dragOver.
+ * @returns стенд с `react`, `elements` и доступом к значениям состояния.
+ */
+function reactHarness() {
+  const elements = []
+  const values = new Map()
+  let index = 0
+  const react = {
+    ...React,
+    createElement(...args) {
+      const element = React.createElement(...args)
+      elements.push(element)
+      return element
+    },
+    useState(initial) {
+      const key = index
+      index += 1
+      if (!values.has(key)) values.set(key, typeof initial === 'function' ? initial() : initial)
+      return [values.get(key), (next) => {
+        values.set(key, typeof next === 'function' ? next(values.get(key)) : next)
+      }]
+    },
+  }
+  return {
+    react,
+    elements,
+    values,
+    reset() {
+      index = 0
+      elements.length = 0
+    },
+    set(key, value) { values.set(key, value) },
+    get(key) { return values.get(key) },
+  }
+}
+
+/** Найти элемент по предикату среди записанных. */
+function findElement(harness, predicate) {
+  return harness.elements.find((element) => element.props !== null
+    && typeof element.props === 'object' && predicate(element.props))
+}
+
+/** Собрать плагин и вернуть регистрацию вместе с английским словарём. */
+function setupWithDict(panels = [], options = {}) {
+  const bundle = loadBundle(options)
+  const fake = fakeClientCtx(entriesOf(panels))
+  bundle.exports.apply(fake.ctx)
+  const en = fake.dicts.find((entry) => entry.locale === 'en').dict
+  return {
+    ...bundle,
+    ...fake,
+    registration: fake.registrations[0],
+    t: (key) => en[key] ?? key,
+  }
+}
+
+/** Отрендерить сетку с пропсами, которые кладёт слот. */
+function renderGrid(Grid, props = {}) {
+  const panels = props.panels ?? []
+  return renderToStaticMarkup(React.createElement(Grid, {
+    size: 16,
+    active: false,
+    usePanelInfo: fakeUsePanelInfo('task-board'),
+    pgRead: () => panels,
+    pgSubscribe: () => () => {},
+    pgSelect: () => {},
+    pgExpand: () => {},
+    pgT: (key) => key,
+    pgTranslate: () => null,
+    ...props,
+  }))
+}
+
+/** Собрать плагин и вернуть его регистрацию в panellist. */
+function setup(panels = [], options = {}) {
+  const bundle = loadBundle(options)
+  const fake = fakeClientCtx(entriesOf(panels))
+  bundle.exports.apply(fake.ctx)
+  assert.equal(fake.registrations.length, 1)
+  return { ...bundle, ...fake, registration: fake.registrations[0] }
+}
+
+const THREE_PANELS = [panel('plugins', 'Plugins'), panel('schedules', 'Schedules'), panel('task-board', 'Task board')]
+
+test('бандл объявляет плагин и одну запись в sidebar.panellist', () => {
+  const { exports } = loadBundle()
+  assert.equal(exports.name, 'panels-grid')
+  assert.deepEqual(exports.inject, ['slots', 'layout', 'locale'])
+  const { registration, holes, dicts } = setup()
+  assert.deepEqual(holes, [SLOT])
+  assert.equal(registration.definition.name, SLOT)
+  assert.equal(registration.definition.id, PANEL_ID)
+  assert.equal(registration.definition.order, -1000, 'сетка должна быть первой строкой списка')
+  assert.equal(registration.definition.priority, undefined, 'чужие ячейки не перекрываем')
+  assert.equal(registration.definition.label(), 'Panels')
+  assert.deepEqual(dicts.map((entry) => entry.locale), ['en', 'ru', 'zh'])
+})
+
+test('структурный CSS опирается только на тег nav, структуру и свой атрибут', () => {
+  const { registration } = setup()
+  assert.equal(createdStyles.length, 1)
+  const style = createdStyles[createdStyles.length - 1]
+  assert.equal(style.attributes['data-plugin'], 'panels-grid')
+  const css = style.textContent
+  assert.match(css, /nav:has\(> button \[data-pg-root="grid"\]\) > button:not\(:has\(\[data-pg-root="grid"\]\)\)\{display:none !important\}/)
+  assert.match(css,
+    /nav:has\(> button \[data-pg-root="grid"\]\) > button:has\(\[data-pg-root="grid"\]\)\{display:flex !important/,
+    'наша строка держит display сама: чужая запись может прятать кнопку со своим глифом')
+  assert.match(css, /nav:has\(> button \[data-pg-root="grid"\]\) > button:has\(\[data-pg-root="grid"\]\) > span:has\(\[data-pg-root="grid"\]\)/)
+  assert.match(css, /span:not\(:has\(\[data-pg-root="grid"\]\)\)\{display:none\}/, 'подпись строки списка скрыта')
+  assert.match(css,
+    /div\[data-slot="sidebar"\]:has\(\[data-pg-root="grid"\]\[data-pg-hide-new="true"\]\) > div > button:has\(\+ nav\)\{display:none !important\}/,
+    'кнопка New Session гасится только по нашей настройке и только в сетке')
+  assert.ok(!css.includes('panelRow'), 'нельзя опираться на hashed-классы штатного сайдбара')
+  assert.ok(!/hHd-|pI_x6G/.test(css), 'ни одного класса из чужих бандлов')
+  assert.ok(typeof registration.component === 'function')
+})
+
+test('CSS красит только alias-токенами хоста (светлая и тёмная темы)', () => {
+  const { registration } = setup()
+  const css = createdStyles[createdStyles.length - 1].textContent
+  const literals = [...new Set(css.match(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|\b(?:white|black|red|blue|green|gray|grey)\b(?!-)/g) ?? [])]
+  assert.deepEqual(literals.sort(), ['#000', '#00000059'],
+    'литеральные цвета допустимы только для скрима и тени')
+  const tokens = css.match(/var\(--[a-z0-9-]+/g) ?? []
+  assert.ok(tokens.length > 20, 'цвета берутся из токенов')
+  assert.ok(tokens.every((token) => token.startsWith('var(--dsw-') || token.startsWith('var(--pg-')),
+    'только токены хоста (--dsw-*) и собственные переменные плагина (--pg-*)')
+  assert.ok(typeof registration.component === 'function')
+})
+
+test('фейс записи читает панели, подписывается, выбирает панель и разворачивает сайдбар', () => {
+  const winners = entriesOf(THREE_PANELS.concat([panel(PANEL_ID, 'Panels')]))
+  const fake = fakeClientCtx(winners)
+  const bundle = loadBundle()
+  bundle.exports.apply(fake.ctx)
+  const face = fake.registrations[0].definition.inject()
+  assert.deepEqual(face.pgRead().map((item) => item.id), ['plugins', 'schedules', 'task-board'])
+  assert.equal(face.pgT('grid.title'), 'Panels')
+  assert.equal(face.pgT('нет.такого'), 'нет.такого')
+  const listener = () => {}
+  const disposer = face.pgSubscribe(listener)
+  assert.deepEqual(fake.subscriptions, [{ hole: SLOT, listener }])
+  assert.equal(typeof disposer, 'function')
+  face.pgSelect('schedules')
+  assert.deepEqual(fake.selected, ['schedules'])
+  face.pgSelect('schedules')
+  assert.deepEqual(fake.selected, ['schedules', null], 'повторный клик возвращает беседу')
+  face.pgSelect('plugins')
+  assert.deepEqual(fake.selected, ['schedules', null, 'plugins'])
+  face.pgExpand()
+  assert.equal(fake.expanded.count, 1)
+  assert.equal(face.pgTranslate(''), null, 'без локали relay-перевод не нужен')
+  assert.equal(typeof face.pgTranslate('sidebar'), 'function', 'чужая запись получает свой namespace')
+})
+
+test('без источника panelInfo выбор панели остаётся обычным', () => {
+  const winners = entriesOf(THREE_PANELS)
+  const fake = fakeClientCtx(winners, { panelInfo: false })
+  const bundle = loadBundle()
+  bundle.exports.apply(fake.ctx)
+  const face = fake.registrations[0].definition.inject()
+  face.pgSelect('schedules')
+  face.pgSelect('schedules')
+  assert.deepEqual(fake.selected, ['schedules', 'schedules'], 'нет данных об активной панели — нет переключения')
+})
+
+test('широкая сетка: 2×5 слотов, авторазмещение, глифы на месте', () => {
+  const { registration } = setup(THREE_PANELS)
+  const html = renderGrid(registration.component, { panels: THREE_PANELS })
+  assert.match(html, /data-pg-root="grid"/)
+  assert.match(html, /--pg-cols:2/)
+  assert.match(html, /--pg-cell:34px/)
+  assert.match(html, /--pg-gap:4px/)
+  assert.equal((html.match(/data-pg-tile=/g) ?? []).length, 3, 'все панели размещены автоматически')
+  assert.equal((html.match(/data-pg-empty=/g) ?? []).length, 1, 'compact: пустой хвост рядов не рисуется')
+  assert.equal((html.match(/data-glyph="16"/g) ?? []).length, 3, 'глиф панели получает size слота')
+  assert.match(html, /data-pg-active="true"/, 'активная панель берётся из usePanelInfo')
+  assert.ok(!html.includes('pg-mono'), 'relay глифа сработал, монограмма не нужна')
+})
+
+test('compact выключается настройкой: полный канавас X×Y остаётся', () => {
+  const bundle = loadBundle()
+  bundle.localStorage.setItem(STORE_KEY, JSON.stringify({
+    v: 1, cols: 2, rows: 5, cell: 34, gap: 4, showLabels: false, compact: false, slots: [], pool: [],
+  }))
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  const html = renderGrid(fake.registrations[0].component, { panels: THREE_PANELS })
+  assert.equal((html.match(/data-pg-empty=/g) ?? []).length, 7, 'все 10 слотов на месте')
+})
+
+test('глиф чужой панели обёрнут в собственный error boundary', () => {
+  const { react, elements } = reactWithElementCapture()
+  const bundle = loadBundle({ react })
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  renderGrid(fake.registrations[0].component, { panels: THREE_PANELS })
+
+  const boundary = elements.find((element) =>
+    typeof element.type === 'function' && typeof element.type.getDerivedStateFromError === 'function')
+  assert.ok(boundary, 'глиф не обёрнут в error boundary — падение чужого глифа уронит нашу запись')
+  assert.equal(typeof boundary.props.children.type, 'function', 'внутри boundary — компонент глифа')
+  assert.equal(boundary.props.panelId, 'plugins')
+
+  // SSR этой сборки не прогоняет boundary по ошибке рендера, поэтому контракт
+  // проверяем напрямую: derived state и подмена на fallback.
+  assert.deepEqual(boundary.type.getDerivedStateFromError(), { failed: true })
+  const instance = new boundary.type(boundary.props)
+  assert.equal(instance.render(), boundary.props.children, 'без падения рендерится глиф')
+  instance.state = { failed: true }
+  assert.equal(instance.render(), boundary.props.fallback, 'после падения — монограмма')
+})
+
+test('панель со своим inject не relay-ится (её бизнес-фейс не восстановить)', () => {
+  const own = {
+    id: 'own',
+    label: 'Own',
+    entry: {
+      options: { id: 'own', label: 'Own' },
+      inject: () => ({ business: true }),
+      component: () => React.createElement('span', { 'data-glyph': 'x' }),
+    },
+  }
+  const { registration } = setup([own])
+  const html = renderGrid(registration.component, { panels: [own] })
+  assert.match(html, /data-pg-tile="own"/)
+  assert.match(html, /class="pg-mono"/)
+  assert.ok(!html.includes('data-glyph="x"'))
+})
+
+test('drag & drop свопает слоты ЭФФЕКТИВНОЙ раскладки, а не сырые null', () => {
+  const harness = reactHarness()
+  const bundle = loadBundle({ react: harness.react })
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  const Grid = fake.registrations[0].component
+
+  // edit-режим: обработчики DnD существуют только в нём.
+  harness.set(3, true)
+  harness.reset()
+  renderGrid(Grid, { panels: THREE_PANELS })
+
+  const source = findElement(harness, (props) => props.panel !== undefined && props.index === 0)
+  assert.ok(source, 'плитка слота 0 не найдена')
+  source.props.onDragStart(0)
+  assert.deepEqual(harness.get(5), { kind: 'cell', index: 0 }, 'dragFrom записан')
+
+  // Перерисовка: обработчики получают свежий dragFrom.
+  harness.reset()
+  renderGrid(Grid, { panels: THREE_PANELS })
+  const target = findElement(harness, (props) => props.index === 3 && typeof props.onDrop === 'function')
+  assert.ok(target, 'слот 3 не принимает сброс')
+  target.props.onDrop(3)
+
+  const layout = harness.get(1)
+  assert.deepEqual(layout.slots.slice(0, 4), [null, 'schedules', 'task-board', 'plugins'],
+    'авторазмещение материализовано и слоты поменялись местами')
+  assert.match(bundle.localStorage.getItem(STORE_KEY), /"plugins"/, 'раскладка записана в localStorage')
+})
+
+test('rail-режим (сайдбар свёрнут) рисует компактный глиф и не прячет нативные строки', () => {
+  const { registration } = setup(THREE_PANELS)
+  const html = renderGrid(registration.component, { panels: THREE_PANELS, size: 18 })
+  assert.match(html, /data-pg-root="rail"/)
+  assert.ok(!html.includes('data-pg-tile='), 'в рейке сетки нет')
+})
+
+test('раскладка из localStorage переопределяет дефолты и порядок слотов', () => {
+  const bundle = loadBundle()
+  bundle.localStorage.setItem(STORE_KEY, JSON.stringify({
+    v: 1, cols: 3, rows: 1, cell: 40, gap: 6, showLabels: true,
+    slots: ['schedules', null, 'plugins'], pool: [],
+  }))
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  const html = renderGrid(fake.registrations[0].component, { panels: THREE_PANELS })
+  assert.match(html, /--pg-cols:3/)
+  assert.match(html, /--pg-cell:40px/)
+  assert.match(html, /--pg-gap:6px/)
+  assert.match(html, /class="pg-tile-text"/, 'showLabels включает подписи')
+  const order = [...html.matchAll(/data-pg-tile="([^"]+)"/g)].map((match) => match[1])
+  assert.deepEqual(order, ['schedules', 'task-board', 'plugins'], 'явные слоты сохраняют позиции, свободный добирается авторазмещением')
+})
+
+test('панели сверх ёмкости сетки уходят в overflow-чипы и не теряются', () => {
+  const bundle = loadBundle()
+  bundle.localStorage.setItem(STORE_KEY, JSON.stringify({
+    v: 1, cols: 1, rows: 1, cell: 34, gap: 4, showLabels: false, slots: [null], pool: [],
+  }))
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  const html = renderGrid(fake.registrations[0].component, { panels: THREE_PANELS })
+  assert.equal((html.match(/data-pg-tile=/g) ?? []).length, 1)
+  assert.equal((html.match(/class="pg-chip"/g) ?? []).length, 2, 'остальные панели доступны чипами')
+})
+
+test('настройка «скрыть неразмещённые» гасит чипы только вне edit-режима', () => {
+  const stored = (hideUnplaced) => JSON.stringify({
+    v: 1, cols: 1, rows: 1, cell: 34, gap: 4, showLabels: false, hideUnplaced, slots: [null], pool: [],
+  })
+
+  const on = loadBundle()
+  on.localStorage.setItem(STORE_KEY, stored(true))
+  const onFake = fakeClientCtx(entriesOf(THREE_PANELS))
+  on.exports.apply(onFake.ctx)
+  const hidden = renderGrid(onFake.registrations[0].component, { panels: THREE_PANELS })
+  assert.equal((hidden.match(/class="pg-chip"/g) ?? []).length, 0,
+    'при включённой настройке неразмещённых под сеткой не видно')
+  assert.equal((hidden.match(/data-pg-tile=/g) ?? []).length, 1, 'сама сетка на месте')
+
+  // В edit-режиме чип нужен: иначе панель не вернуть перетаскиванием.
+  const editing = loadBundle({ react: reactWithStateAt(4, true) })
+  editing.localStorage.setItem(STORE_KEY, stored(true))
+  const editingFake = fakeClientCtx(entriesOf(THREE_PANELS))
+  editing.exports.apply(editingFake.ctx)
+  const shown = renderGrid(editingFake.registrations[0].component, { panels: THREE_PANELS })
+  assert.match(shown, /data-pg-editing="true"/)
+  assert.equal((shown.match(/class="pg-chip"/g) ?? []).length, 2, 'в edit-режиме чипы видны')
+
+  const off = loadBundle()
+  off.localStorage.setItem(STORE_KEY, stored(false))
+  const offFake = fakeClientCtx(entriesOf(THREE_PANELS))
+  off.exports.apply(offFake.ctx)
+  const visible = renderGrid(offFake.registrations[0].component, { panels: THREE_PANELS })
+  assert.equal((visible.match(/class="pg-chip"/g) ?? []).length, 2, 'по умолчанию чипы на месте')
+})
+
+test('ширина, высота и иконка чипов берутся из раскладки', () => {
+  const bundle = loadBundle()
+  bundle.localStorage.setItem(STORE_KEY, JSON.stringify({
+    v: 1, cols: 1, rows: 1, cell: 34, gap: 4, showLabels: false, hideUnplaced: false,
+    unplacedWidth: 40, unplacedHeight: 30, unplacedIcon: 20, slots: [null], pool: [],
+  }))
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  const html = renderGrid(fake.registrations[0].component, { panels: THREE_PANELS })
+  assert.match(html, /--pg-up-w:40px/)
+  assert.match(html, /--pg-up-h:30px/)
+  assert.equal((html.match(/data-glyph="20"/g) ?? []).length, 2, 'глиф чипа получает настроенный размер')
+  assert.equal((html.match(/data-glyph="16"/g) ?? []).length, 1, 'плитки сетки не затронуты')
+})
+
+test('переключатель «скрыть неразмещённые» пишется в раскладку и localStorage', () => {
+  const harness = reactHarness()
+  const bundle = loadBundle({ react: harness.react, reactDom: { createPortal: (node) => node } })
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  const Grid = fake.registrations[0].component
+
+  harness.set(4, true) // settingsOpen
+  harness.reset()
+  renderGrid(Grid, { panels: THREE_PANELS })
+
+  const switches = harness.elements.filter((element) =>
+    element.props !== null && typeof element.props === 'object' && element.props.role === 'switch')
+  assert.equal(switches.length, 4, 'четыре переключателя: подписи, пустые ряды, New Session, неразмещённые')
+  switches[3].props.onClick()
+
+  assert.equal(harness.get(1).hideUnplaced, true, 'настройка попала в раскладку')
+  assert.match(bundle.localStorage.getItem(STORE_KEY), /"hideUnplaced":true/, 'и записана в localStorage')
+})
+
+test('edit-режим даёт ручки размера и кнопку «убрать»', () => {
+  const bundle = loadBundle({ react: reactWithStateAt(4, true) })
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  const html = renderGrid(fake.registrations[0].component, { panels: THREE_PANELS })
+  assert.match(html, /data-pg-editing="true"/)
+  assert.match(html, /pg-handle-col/)
+  assert.match(html, /pg-handle-row/)
+  assert.equal((html.match(/class="pg-remove"/g) ?? []).length, 3)
+  assert.equal((html.match(/data-pg-empty=/g) ?? []).length, 7, 'в edit-режиме виден весь канавас')
+})
+
+test('панель настроек рендерит размеры, размещение и сброс', () => {
+  const { registration, t } = setupWithDict(THREE_PANELS, {
+    react: reactWithStateAt(5, true),
+    reactDom: { createPortal: (node) => node },
+  })
+  const html = renderGrid(registration.component, { panels: THREE_PANELS, pgT: t })
+  assert.match(html, /role="dialog"/)
+  assert.match(html, /Panels grid/)
+  assert.match(html, /Columns/)
+  assert.equal((html.match(/class="pg-input"/g) ?? []).length, 7,
+    'колонки, ряды, высота, зазор плюс ширина, высота и иконка неразмещённых')
+  assert.equal((html.match(/role="switch"/g) ?? []).length, 4,
+    'подписи, пустые ряды, New Session и скрытие неразмещённых')
+  assert.match(html, /Unplaced panels/, 'у неразмещённых своя категория настроек')
+  assert.match(html, /Hide unplaced panels/)
+  assert.match(html, /Width \(px\)/)
+  assert.match(html, /Height \(px\)/)
+  assert.match(html, /Icon \(px\)/)
+  assert.equal((html.match(/class="pg-select"/g) ?? []).length, 3, 'размещение по панели')
+  assert.match(html, /Slots used: 3 \/ 10/)
+  assert.match(html, /Reset layout/)
+  assert.match(html, /Close/)
+})
+
+test('настройка «убрать New Session» ставит свой атрибут только в сетке', () => {
+  const stored = (hideNewSession) => JSON.stringify({
+    v: 1, cols: 2, rows: 2, cell: 34, gap: 4, showLabels: false, compact: true,
+    hideNewSession, slots: [], pool: [],
+  })
+
+  const on = loadBundle()
+  on.localStorage.setItem(STORE_KEY, stored(true))
+  const onFake = fakeClientCtx(entriesOf(THREE_PANELS))
+  on.exports.apply(onFake.ctx)
+  const grid = renderGrid(onFake.registrations[0].component, { panels: THREE_PANELS })
+  assert.match(grid, /data-pg-root="grid"[^>]*data-pg-hide-new="true"|data-pg-hide-new="true"[^>]*data-pg-root="grid"/,
+    'атрибут стоит на корне сетки — на него опирается структурное правило')
+
+  const rail = renderGrid(onFake.registrations[0].component, { panels: THREE_PANELS, size: 18 })
+  assert.ok(!rail.includes('data-pg-hide-new'), 'в рейке гейт не ставится: иконка новой сессии остаётся')
+
+  const off = loadBundle()
+  const offFake = fakeClientCtx(entriesOf(THREE_PANELS))
+  off.exports.apply(offFake.ctx)
+  const plain = renderGrid(offFake.registrations[0].component, { panels: THREE_PANELS })
+  assert.ok(!plain.includes('data-pg-hide-new'), 'по умолчанию кнопка на месте')
+})

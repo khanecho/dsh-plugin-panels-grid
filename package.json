@@ -1,0 +1,69 @@
+{
+  "name": "dsh-panels-grid",
+  "version": "0.3.0",
+  "description": "Sidebar panel grid for DeepSeek Harness: turns the vertical stack of global panel buttons into a resizable X×Y grid with drag & drop editing and a settings panel, freeing vertical space for the workspace list.",
+  "license": "MIT",
+  "author": {
+    "name": "khanecho",
+    "url": "https://github.com/khanecho"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "README.ru.md",
+    "LICENSE",
+    "icon.svg",
+    "AGENTS.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "lib/route-guard.js"
+  ],
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "cordis",
+    "sidebar",
+    "panels",
+    "grid",
+    "ui",
+    "web-ui"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/khanecho/dsh-panels-grid.git"
+  },
+  "homepage": "https://github.com/khanecho/dsh-panels-grid#readme",
+  "bugs": {
+    "url": "https://github.com/khanecho/dsh-panels-grid/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "check": "node --check lib/index.js && node --check lib/client.js",
+    "test": "node --test \"test/*.test.js\"",
+    "verify:browser": "node tools/browser-check.mjs"
+  },
+  "devDependencies": {
+    "react": "^18.2.0",
+    "react-dom": "18.3.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  }
+}

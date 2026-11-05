@@ -1,0 +1,327 @@
+# dsh-panels-grid
+
+[![ci](https://github.com/khanecho/dsh-panels-grid/actions/workflows/ci.yml/badge.svg)](https://github.com/khanecho/dsh-panels-grid/actions/workflows/ci.yml)
+[![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-dsh--plugin-5B5BD6)](https://github.com/deepseek-ai/deepseek-harness)
+[![node](https://img.shields.io/badge/node-%3E%3D22-339933)](package.json)
+[![GitHub stars](https://img.shields.io/github/stars/khanecho/dsh-panels-grid?style=social)](https://github.com/khanecho/dsh-panels-grid/stargazers)
+
+**Sidebar panel grid for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).**
+It turns the vertical stack of global panel buttons in the left sidebar into a
+resizable **X×Y grid** with a drag & drop **edit** mode and a **settings** panel —
+so third-party panels stop eating the workspace list.
+
+DeepSeek Harness renders every global panel as its own row in `sidebar.panellist`:
+Plugins, Automation tasks, Task Board, MCP connector, Context Insights, and every
+third-party panel a user installs. Each row is `min-height: 36px`, so the stack
+grows downwards and squeezes the workspace/session list — with five panels the
+list loses ~200px of height.
+
+This plugin collects those buttons into a grid: **5 panels in a 2-column grid take
+3 rows (110px) instead of 5 rows (200px)**, and the workspace list gets that space
+back. Measured in a live browser: the workspace region grew from 186px to 262px.
+
+<img src="docs/grid.png" alt="Panels grid in the sidebar: five panel buttons arranged in a two-column grid, with the workspace list below" width="340">
+
+## Features
+
+- **A grid of X×Y slots.** Default 2 columns × 5 rows. Panels are placed
+  automatically in registration order; every panel keeps its own icon, its own
+  click behaviour and its active highlight.
+- **Clicking the open panel returns to the conversation.** The tile of the panel
+  that is currently in the main column is a toggle: the first click opens it, the
+  second one puts the main column back to the conversation you came from
+  (`activePanelId = null`). Same for a chip of an unplaced panel and for
+  Enter/Space on a focused tile.
+- **Edit mode** — the pencil button to the right of the grid. Tiles become
+  draggable (HTML5 drag & drop), an empty slot accepts a drop, and every tile gets
+  a small **×** to take the panel out of the grid. The full X×Y canvas is visible
+  while editing.
+- **Resize by dragging an edge.** In edit mode the right edge changes the number
+  of columns and the bottom edge changes the number of rows.
+- **Settings panel** — the sliders button. Columns, rows, row height, gap, labels
+  under the icons, compact mode, hiding the native “New Session” button,
+  a category of its own for **unplaced panels** (hide them, set their box width,
+  height and icon size), per-panel slot assignment and a layout reset.
+- **Compact mode** (default on). Outside edit mode the trailing empty rows are not
+  drawn — otherwise a 2×5 grid occupies exactly the same 200px as the native list
+  and the whole point is lost. Turn it off for a permanent X×Y canvas.
+- **Less chrome, on request.** One switch removes the native **New Session**
+  button from the expanded sidebar (38px plus its 12px margin) and hands the row
+  back to the workspace list. The collapsed rail keeps its icon, so the click
+  target does not disappear there; the keyboard shortcut works either way.
+- **Nothing gets lost.** Panels that do not fit the grid — or that you took out of
+  it with the tile's `×` or the *Not placed* choice — appear as chips under the grid
+  and can be dragged back into a slot.
+- **Unplaced panels are a setting, not a rule.** The **Unplaced panels** category in
+  settings has one switch (*Hide unplaced panels*: the chips row disappears outside
+  edit mode — in edit mode it stays, because that is where you drag them back) and
+  three numbers for the chip box: width, height and icon size (default 26 × 22px,
+  14px icon). When hidden, the panels stay reachable through the *Placement* list.
+- **Collapsed sidebar (rail).** In the rail the grid is replaced by one compact
+  3×3 glyph; clicking it expands the sidebar. Native panel icons stay in place.
+
+## Install
+
+### Add-plugin wizard (Web UI)
+
+Open **Settings → Plugins → Add plugin** and paste the spec into
+*Package name or address* — the field accepts a package name, a GitHub repository
+address, or a local directory path:
+
+```
+github:khanecho/dsh-panels-grid
+```
+
+<img src="docs/add-plugin.png" alt="The Add plugin dialog: a package name or address field with an Install button" width="520">
+
+Then **reload the page** (F5): the browser half is served from the live loader
+row, so a page reload is what picks it up.
+
+### `dsh` CLI
+
+```sh
+dsh plugin --profile web add github:khanecho/dsh-panels-grid
+
+# pinned to a tag
+dsh plugin --profile web add github:khanecho/dsh-panels-grid#v0.1.0
+```
+
+The wrapper script that ships with a DSH checkout does the same:
+
+```sh
+dsh-server plugin add github:khanecho/dsh-panels-grid --profile web
+```
+
+### Let the agent do it
+
+Ask for the `plugin_manager` tool with `install_bundle` and the spec
+`github:khanecho/dsh-panels-grid`.
+
+### Local development
+
+```sh
+git clone git@github.com:khanecho/dsh-panels-grid.git
+cd dsh-panels-grid
+npm install                                    # react + react-dom, for the tests
+dsh plugin --profile web add link:$PWD          # live link: edits need no reinstall
+```
+
+`link:` keeps the profile pointed at your working copy. Edits to `lib/client.js`
+apply on the next page reload; edits to `lib/index.js` need a host restart.
+
+### Update and uninstall
+
+Installed plugins do not update automatically yet (the wizard says the same):
+upgrade by uninstalling and installing again, and pin a tag if you want a fixed
+version.
+
+```sh
+dsh plugin --profile web remove dsh-panels-grid
+```
+
+### Requirements
+
+- DeepSeek Harness **0.2.x** with the **web** profile — the plugin renders in the
+  Web UI, and its host half is inert without a `webServer` service.
+- No build step and no bundler: the package ships plain ESM JavaScript.
+- **No dependencies at all**, deliberately: the host half imports Node builtins
+  only. A plugin installed as a directory link resolves its imports from its own
+  ancestor directories, where the Harness `node_modules` is absent, so importing
+  `@deepseek-ai/schemastery` for a `Config` schema would break that install.
+
+## Screenshots
+
+The workspace and session names in these screenshots are placeholders, and the
+account/quota widgets are left out of the frame.
+
+| Edit mode | Settings | Collapsed sidebar (rail) |
+|---|---|---|
+| <img src="docs/edit-mode.png" alt="Edit mode: draggable tiles with remove badges, dashed empty slots and resize handles" width="240"> | <img src="docs/settings.png" alt="Settings panel: columns, rows, row height, gap, labels, compact mode and per-panel slot assignment" width="420"> | <img src="docs/rail.png" alt="Collapsed sidebar with the compact grid glyph among the native panel icons" width="240"> |
+
+## Configuration
+
+Defaults for a **fresh** layout come from the plugin's composition entry in the
+profile's `cordis.patch.yml`:
+
+```yaml
+- id: panels-grid
+  name: dsh-panels-grid
+  config:
+    cols: 2
+    rows: 5
+    cell: 34      # row height in px (22..72)
+    gap: 4        # gap in px (0..12)
+    showLabels: false
+    hideNewSession: false   # start a fresh layout with the native New Session button hidden
+    hideUnplaced: false     # start a fresh layout without the chips row under the grid
+    unplacedWidth: 26       # unplaced chip box width in px (16..120)
+    unplacedHeight: 22      # unplaced chip box height in px (16..72)
+    unplacedIcon: 14        # icon inside an unplaced chip in px (8..48)
+```
+
+The browser half reads them once on mount through `GET /panels-grid/config`; if
+the route is unavailable it falls back to the same built-in defaults. Values are
+validated when the host half loads: a number is rounded and clamped to its range
+and an unusable value falls back to its default, so a typo in the entry can never
+keep a profile from booting.
+
+Because the record declares no config schema, the Plugins page shows no
+auto-generated form for it — the sidebar **settings** panel is the way to change
+the layout, and this entry only carries the defaults for a fresh one.
+
+The user's own arrangement lives in the browser: `localStorage` key
+`dsh-panels-grid.v1` (`cols`, `rows`, `cell`, `gap`, `showLabels`, `compact`,
+`hideNewSession`, `hideUnplaced`, `unplacedWidth`, `unplacedHeight`, `unplacedIcon`,
+`slots`, `pool`). It is per-browser UI state, not host configuration.
+
+## How it works
+
+The Harness shell owns the panel buttons, so the interesting part is *what a
+plugin is allowed to do here*. Verified against DeepSeek Harness 0.2.1-rc.2:
+
+1. **Our own entry, nobody else's touched.** `sidebar.panellist` is a `list` slot:
+   a cell is an `id`, and the winner of a cell is the entry with the lower
+   `priority`. The plugin adds its own entry (`id: panels-grid`, `order: -1000`)
+   and leaves every other entry alone. Overriding another cell would delete its
+   icon: `renderSlot(…, { only: id })` renders the winner, and the slot system has
+   no way to delegate to a shadowed entry.
+2. **Real layout space.** The shell renders one `button.panelRow` per entry and
+   puts the entry's glyph inside it. `.panelRow` only has `min-height: 36px` and
+   `.panelGlyph` has no fixed size, so a component rendered in *our* row's glyph
+   gets real height: the list is `flex: none` and the column is
+   `flex-direction: column`. That is the lever that gives vertical space back to
+   the workspace region.
+3. **Hiding the native rows** is four structural CSS rules anchored on our own
+   attribute:
+
+   ```css
+   nav:has(> button [data-pg-root="grid"]) > button:not(:has([data-pg-root="grid"])){display:none!important}
+   nav:has(> button [data-pg-root="grid"]) > button:has([data-pg-root="grid"]){align-items:stretch}
+   nav:has(> button [data-pg-root="grid"]) > button:has([data-pg-root="grid"]) > span:has([data-pg-root="grid"]){flex:1 1 auto;width:100%;min-width:0}
+   ```
+
+   Only the `nav` tag, the “row button is a direct child of the list” structure
+   and our own attribute are used — no hashed CSS-module class names and no other
+   plugin's identifiers. If the shell changes that markup the rule stops matching
+   and the native rows reappear next to the grid: a visible degradation, not a
+   breakage. The rail uses a different marker (`data-pg-root="rail"`), so the
+   rules do not apply there and the rail stays native.
+
+   A fifth rule of the same kind removes the native **New Session** button when
+   the *Hide “New Session”* switch is on:
+
+   ```css
+   div[data-slot="sidebar"]:has([data-pg-root="grid"][data-pg-hide-new="true"]) > div > button:has(+ nav){display:none!important}
+   ```
+
+   That button is not a slot — the sidebar renders it directly beside the panel
+   list — so CSS is the only way to take it out. The gate is the same
+   own-attribute discipline: the marker is set only in grid mode, so the rail
+   keeps its 36px icon and a click there still starts a session.
+4. **Foreign glyphs (relay).** An entry gets `renderSlot` only for the children
+   *it declares*, and `sidebar.panellist` is already declared by the shell (a
+   second declaration throws “already declared”). So a tile takes the winning
+   entry of the cell from `ctx.slots.entriesOfSlot` and renders that entry's
+   component with the same standard props the renderer handed to us. Entries that
+   declare their own `inject` (none of the panel glyphs do) fall back to a
+   monogram, and each tile is wrapped in its own error boundary: a crashing
+   foreign glyph becomes a monogram instead of taking the whole row down.
+
+The plugin styles with theme tokens (`--dsw-alias-*`) and its own `--pg-*`
+variables only — no literal colours except the modal scrim and its shadow, so
+light and dark themes both work.
+
+## Development and verification
+
+```sh
+npm install          # react + react-dom, only for the tests
+npm run check        # node --check on both halves
+npm test             # 28 tests: host half + client half (real React, SSR render)
+npm run verify:browser   # 37 checks in a real browser over CDP
+```
+
+The unit suite covers the default-export form the loader reads, the “no Harness
+packages imported” invariant for both halves, the composition-entry defaults, the
+HTTP route, the slot registration, the structural CSS invariants, glyph relay, the
+tile error boundary, compact mode, the rail, persistence, drag & drop (driven
+through a stand-in React with persistent `useState` and element capture) and the
+unplaced-panels category: the chips row, its box and icon sizes, the hide switch in
+both directions and its persistence.
+
+The SSR renderer in this Node build cannot exercise an error boundary, so the
+boundary's contract is asserted directly (derived state + fallback).
+
+`npm run verify:browser` is the live check: it opens the Web UI in headless
+chromium over CDP and asserts what SSR cannot show — how many native rows are
+hidden, how much height the workspace region gained, a real drag & drop, the
+settings dialog including both directions of the “New Session” and “Hide unplaced
+panels” switches, the chip box measured before and after its numbers change, and the
+console. It prints 37 checks and writes screenshots. One of them, the workspace
+region height, is environment-dependent: in a profile whose sidebar already carries
+many panels the region stays small, so a red line there is not a plugin failure.
+
+```sh
+DSH_VERIFY_URL="http://127.0.0.1:3080/?token=…" npm run verify:browser
+# without DSH_VERIFY_URL the token is read from the last `dsh web` line in
+# ~/.local/state/dsh/dsh-web.log
+```
+
+CI runs `check` and `test` on Node 22 and 24
+([workflow](.github/workflows/ci.yml)).
+
+## Compatibility and limitations
+
+- Tested against DeepSeek Harness **0.2.1-rc.2**. The extension points used are
+  the public ones: the `sidebar.panellist` list slot,
+  `ctx.slots.entriesOfSlot`/`subscribe`, `ctx.layout.selectPanel`,
+  `ctx.layout.panelInfo` (the live `activePanelId` behind the toggle), the client
+  `locale` service, and a composition `config` entry.
+- Hiding the native rows relies on the shell's `nav` → row-button structure. If
+  that changes, the plugin keeps working but the native rows come back next to the
+  grid.
+- Relay rendering calls a foreign entry's component directly. It is the only way
+  to show another plugin's icon without overriding its entry; a foreign glyph that
+  needs its own `inject` face shows a monogram instead. The relay has one CSS
+  consequence worth knowing: a foreign plugin may hide *its own* row with a rule
+  like `button:has([data-its-glyph])`, and since the relayed glyph lives inside our
+  row, such a rule reaches the grid too. The grid therefore pins
+  `display:flex !important` on its own row, and only the grid's rules decide
+  whether that row is painted.
+- The grid occupies one row of the panel list, so the space it frees comes from
+  columns and compact mode, not from a different position in the sidebar.
+- The layout is stored in `localStorage`: every browser and every profile keeps
+  its own arrangement.
+- The toggle covers the tiles and chips of the grid. Native rows of the sidebar
+  list — the shell's own `PanelRow` — still call `ctx.layout.selectPanel(id)`
+  unconditionally, so a repeat click there is a no-op; a plugin cannot change
+  that handler, it would need a core patch.
+
+## Like it?
+
+Star the repo, and if you build a plugin whose button deserves a slot in the grid
+— it will show up automatically, nothing to wire.
+
+Not on npm yet; installing from git is the supported path for now.
+
+## License
+
+[MIT](LICENSE)
+
+## Полное описание
+
+Живёт рядом с кодом: [docs/manual.md](docs/manual.md).
+
+## Установка
+
+```sh
+dsh plugin add github:khanecho/dsh-panels-grid
+```
+
+Или локально, из клона: `dsh plugin add ./dsh-panels-grid`. Плагин ставится строкой композиции из
+`cordis.patch.yml`; после установки нужен рестарт процесса DSH (клиентская половина —
+перезагрузка страницы).
+
+## Лицензия
+
+MIT — см. [LICENSE](LICENSE).
