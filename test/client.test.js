@@ -325,6 +325,20 @@ test('структурный CSS опирается только на тег nav
   assert.ok(typeof registration.component === 'function')
 })
 
+test('CSS: сетка съедает боковые поля строки списка, утилиты — 26×26', () => {
+  const { registration } = setup()
+  const css = createdStyles[createdStyles.length - 1].textContent
+  const root = css.match(/\.pg-root\{[^}]*\}/)
+  assert.ok(root, 'нет правила .pg-root')
+  assert.match(root[0], /margin:0 -12px/, 'сетка обязана выйти в поля навигации')
+  assert.match(root[0], /width:calc\(100% \+ 24px\)/, 'ширина компенсирует отрицательные поля')
+  assert.match(css, /\.pg-controls\{[^}]*gap:4px/)
+  assert.match(css, /\.pg-btn\{[^}]*width:26px;height:26px/, 'утилиты крупнее прежних 20×20')
+  assert.match(css, /\.pg-tray-head \.pg-btn,\.pg-modal-head \.pg-btn\{[^}]*width:20px;height:20px/,
+    'крестики в шапках панелей остаются компактными')
+  assert.ok(typeof registration.component === 'function')
+})
+
 test('CSS трея: fixed-панель поверх сайдбара без заданной высоты, свой grid', () => {
   const { registration } = setup()
   const css = createdStyles[createdStyles.length - 1].textContent

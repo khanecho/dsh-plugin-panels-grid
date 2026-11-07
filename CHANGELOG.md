@@ -34,6 +34,17 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Changed
 
+- **Wider grid, larger utility buttons.** The shell's panel row carries `padding:
+  7px 8px` and sits inside a `nav` with 12px margins, so the grid block started 22px
+  inside the sidebar on both sides. The grid root now pulls the 12px back
+  (`margin: 0 -12px; width: calc(100% + 24px)`), leaving a symmetric 10px inset and
+  ~12px more width for the tiles (103px → 112px per tile at two columns). Nothing
+  clips it: the row, the list and its parent are all `overflow: visible`. The three
+  utility buttons (edit, settings, tray) grow from 20×20 to 26×26 with 16px glyphs;
+  the close buttons in the portalled panel headers stay 20px. The tray measures its
+  horizontal geometry from the grid row now, so the panel lines up with the widened
+  grid instead of the narrower native list.
+
 - **Renamed to the workspace convention.** Package name `dsh-panels-grid` →
   `@khanecho/dsh-plugin-panels-grid`, repository `khanecho/dsh-panels-grid` →
   `khanecho/dsh-plugin-panels-grid` (2026-11-07). The package was the last

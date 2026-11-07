@@ -62,6 +62,11 @@ back. Measured in a live browser: the workspace region grew from 186px to 262px.
   **it has no set height**: the panel is header plus grid rows, so it grows and
   shrinks with its content and only stops at the window edge. The rest of the
   sidebar stays visible around it instead of being covered by a modal sheet.
+- **The grid uses the full sidebar width.** The shell's panel row comes with 12px of
+  navigation margin on each side; the grid root pulls that back (`margin: 0 -12px;
+  width: calc(100% + 24px)`), so the block sits 10px from both sidebar edges instead
+  of 22px and the tiles are ~10% wider. The three utility buttons — edit, settings,
+  tray — are 26×26 with 16px glyphs.
 - **The tray has its own grid.** 4 columns by default, its own row height and gap,
   and `trayRows` as the visible-row cap — beyond it the grid scrolls inside the
   panel. All four numbers live in the **Tray** category of the settings panel and
@@ -212,6 +217,12 @@ plugin is allowed to do here*. Verified against DeepSeek Harness 0.2.1-rc.2:
    gets real height: the list is `flex: none` and the column is
    `flex-direction: column`. That is the lever that gives vertical space back to
    the workspace region.
+   The same row is the horizontal constraint: it carries `padding: 7px 8px` and sits
+   inside a `nav` with 12px margins, so a 100%-wide child starts 22px inside the
+   sidebar. The grid root therefore takes `margin: 0 -12px` with a compensating
+   width — a 10px inset on both sides, and 12px more for the tiles. Nothing clips it:
+   the row, the list and the list's parent are all `overflow: visible`; only the
+   sidebar column clips, and the inset stays inside it.
 3. **Hiding the native rows** is four structural CSS rules anchored on our own
    attribute:
 

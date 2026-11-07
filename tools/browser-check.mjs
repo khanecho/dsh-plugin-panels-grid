@@ -130,6 +130,20 @@ const STATE = `(() => {
       .map((node) => node.getAttribute('aria-label')),
     rowHeight: row ? Math.round(row.getBoundingClientRect().height) : null,
     gridWidth: grid ? Math.round(grid.getBoundingClientRect().width) : null,
+    // Сетка должна занимать почти всю ширину сайдбара: остаётся по 10px с боков.
+    rootBox: {
+      left: Math.round(root.getBoundingClientRect().left),
+      right: Math.round(root.getBoundingClientRect().right),
+      width: Math.round(root.getBoundingClientRect().width),
+    },
+    sidebarBox: (() => {
+      const column = document.querySelector('div[data-slot="sidebar"]')
+        ? document.querySelector('div[data-slot="sidebar"]').closest('div[class*="sidebarCol"]')
+        : null
+      if (!column) return null
+      const box = column.getBoundingClientRect()
+      return { left: Math.round(box.left), right: Math.round(box.right), width: Math.round(box.width) }
+    })(),
     regionHeight: region ? Math.round(region.getBoundingClientRect().height) : null,
     tiles: [...root.querySelectorAll('[data-pg-tile]')].map((node) => ({
       id: node.getAttribute('data-pg-tile'),
@@ -232,11 +246,16 @@ try {
     wide.tiles.every((tile) => tile.svg > 0 || tile.monogram), wide.tiles)
   check('подпись строки списка не мешает сетке', wide.rowText === '', wide.rowText)
   check('сетка занимает ширину строки', wide.gridWidth > 150, wide.gridWidth)
-  check('кнопки шапки (edit, settings, трей) держат размер 20×20 без отступов',
+  check('сетка отступает от краёв сайдбара по 10px с каждой стороны',
+    wide.sidebarBox !== null
+      && wide.rootBox.left - wide.sidebarBox.left === 10
+      && wide.sidebarBox.right - wide.rootBox.right === 10,
+    { root: wide.rootBox, sidebar: wide.sidebarBox })
+  check('кнопки шапки (edit, settings, трей) держат размер 26×26 без отступов',
     wide.controlBoxes.length === 3 && wide.controlBoxes.every((box) =>
-      box.width === 20 && box.height === 20 && box.padding === '0px'), wide.controlBoxes)
+      box.width === 26 && box.height === 26 && box.padding === '0px'), wide.controlBoxes)
   check('глиф в кнопках шапки не схлопнут',
-    wide.controlBoxes.length === 3 && wide.controlBoxes.every((box) => box.glyphWidth >= 12),
+    wide.controlBoxes.length === 3 && wide.controlBoxes.every((box) => box.glyphWidth >= 14),
     wide.controlBoxes.map((box) => ({ label: box.label, glyphWidth: box.glyphWidth })))
 
   console.log('\n— освобождённая вертикаль —')
