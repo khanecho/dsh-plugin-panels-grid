@@ -13,7 +13,8 @@
  *    собственный атрибут (никаких hashed-классов и имён чужих плагинов);
  *  · глифы панелей relay-рендерятся как есть, а падающий глиф уходит в
  *    монограмму, не роняя нашу запись;
- *  · авторазмещение, overflow-чипы, rail-режим, персистентность раскладки.
+ *  · авторазмещение, трей для не поместившихся панелей, rail-режим,
+ *    персистентность раскладки.
  *
  * Запуск: node --test test/
  */
@@ -206,7 +207,7 @@ function reactWithElementCapture() {
  * useState. Так можно вызвать обработчики плитки (dragstart/drop) и увидеть,
  * что именно записалось в раскладку.
  * Порядок useState в PanelsGrid: 0 storedAtMount, 1 layout, 2 panels,
- * 3 editing, 4 settingsOpen, 5 dragFrom, 6 dragOver.
+ * 3 editing, 4 settingsOpen, 5 trayOpen, 6 dragFrom, 7 dragOver.
  * @returns стенд с `react`, `elements` и доступом к значениям состояния.
  */
 function reactHarness() {
@@ -321,6 +322,21 @@ test('структурный CSS опирается только на тег nav
     'кнопка New Session гасится только по нашей настройке и только в сетке')
   assert.ok(!css.includes('panelRow'), 'нельзя опираться на hashed-классы штатного сайдбара')
   assert.ok(!/hHd-|pI_x6G/.test(css), 'ни одного класса из чужих бандлов')
+  assert.ok(typeof registration.component === 'function')
+})
+
+test('CSS трея: fixed-панель поверх сайдбара без заданной высоты, свой grid', () => {
+  const { registration } = setup()
+  const css = createdStyles[createdStyles.length - 1].textContent
+  const tray = css.match(/\.pg-tray\{[^}]*\}/)
+  assert.ok(tray, 'нет правила .pg-tray')
+  assert.match(tray[0], /position:fixed/, 'сайдбар режет overflow — панель обязана вырваться из него')
+  assert.match(tray[0], /z-index:1040/)
+  assert.ok(!/\bheight:/.test(tray[0]), 'высота не задана: её даёт содержимое')
+  assert.match(css, /\.pg-tray-grid\{[^}]*grid-template-columns:repeat\(var\(--pg-tray-cols,4\)/)
+  assert.match(css, /grid-auto-rows:var\(--pg-tray-cell,30px\)/)
+  assert.match(css, /gap:var\(--pg-tray-gap,4px\)/)
+  assert.ok(!css.includes('.pg-chip'), 'чипы неразмещённых убраны')
   assert.ok(typeof registration.component === 'function')
 })
 
@@ -452,7 +468,7 @@ test('drag & drop свопает слоты ЭФФЕКТИВНОЙ раскла�
   const source = findElement(harness, (props) => props.panel !== undefined && props.index === 0)
   assert.ok(source, 'плитка слота 0 не найдена')
   source.props.onDragStart(0)
-  assert.deepEqual(harness.get(5), { kind: 'cell', index: 0 }, 'dragFrom записан')
+  assert.deepEqual(harness.get(6), { kind: 'cell', index: 0 }, 'dragFrom записан')
 
   // Перерисовка: обработчики получают свежий dragFrom.
   harness.reset()
@@ -491,7 +507,7 @@ test('раскладка из localStorage переопределяет дефо
   assert.deepEqual(order, ['schedules', 'task-board', 'plugins'], 'явные слоты сохраняют позиции, свободный добирается авторазмещением')
 })
 
-test('панели сверх ёмкости сетки уходят в overflow-чипы и не теряются', () => {
+test('панели сверх ёмкости сетки уезжают в трей: кнопка со счётчиком, чипов нет', () => {
   const bundle = loadBundle()
   bundle.localStorage.setItem(STORE_KEY, JSON.stringify({
     v: 1, cols: 1, rows: 1, cell: 34, gap: 4, showLabels: false, slots: [null], pool: [],
@@ -500,73 +516,129 @@ test('панели сверх ёмкости сетки уходят в overflow
   bundle.exports.apply(fake.ctx)
   const html = renderGrid(fake.registrations[0].component, { panels: THREE_PANELS })
   assert.equal((html.match(/data-pg-tile=/g) ?? []).length, 1)
-  assert.equal((html.match(/class="pg-chip"/g) ?? []).length, 2, 'остальные панели доступны чипами')
+  assert.ok(!html.includes('pg-chip'), 'чипов под сеткой больше нет — их место занял трей')
+  assert.match(html, /data-pg-tray-toggle="true"/, 'кнопка трея — отдельная кнопка в колонке управления')
+  assert.match(html, /data-pg-count="2"/, 'на кнопке счётчик не поместившихся панелей')
+  assert.match(html, /aria-haspopup="dialog"/)
+  assert.match(html, /aria-expanded="false"/)
+  assert.ok(!html.includes('data-pg-tray="open"'), 'трей закрыт, пока его не открыли')
 })
 
-test('настройка «скрыть неразмещённые» гасит чипы только вне edit-режима', () => {
-  const stored = (hideUnplaced) => JSON.stringify({
-    v: 1, cols: 1, rows: 1, cell: 34, gap: 4, showLabels: false, hideUnplaced, slots: [null], pool: [],
-  })
-
-  const on = loadBundle()
-  on.localStorage.setItem(STORE_KEY, stored(true))
-  const onFake = fakeClientCtx(entriesOf(THREE_PANELS))
-  on.exports.apply(onFake.ctx)
-  const hidden = renderGrid(onFake.registrations[0].component, { panels: THREE_PANELS })
-  assert.equal((hidden.match(/class="pg-chip"/g) ?? []).length, 0,
-    'при включённой настройке неразмещённых под сеткой не видно')
-  assert.equal((hidden.match(/data-pg-tile=/g) ?? []).length, 1, 'сама сетка на месте')
-
-  // В edit-режиме чип нужен: иначе панель не вернуть перетаскиванием.
-  const editing = loadBundle({ react: reactWithStateAt(4, true) })
-  editing.localStorage.setItem(STORE_KEY, stored(true))
-  const editingFake = fakeClientCtx(entriesOf(THREE_PANELS))
-  editing.exports.apply(editingFake.ctx)
-  const shown = renderGrid(editingFake.registrations[0].component, { panels: THREE_PANELS })
-  assert.match(shown, /data-pg-editing="true"/)
-  assert.equal((shown.match(/class="pg-chip"/g) ?? []).length, 2, 'в edit-режиме чипы видны')
-
-  const off = loadBundle()
-  off.localStorage.setItem(STORE_KEY, stored(false))
-  const offFake = fakeClientCtx(entriesOf(THREE_PANELS))
-  off.exports.apply(offFake.ctx)
-  const visible = renderGrid(offFake.registrations[0].component, { panels: THREE_PANELS })
-  assert.equal((visible.match(/class="pg-chip"/g) ?? []).length, 2, 'по умолчанию чипы на месте')
+test('трей пуст — кнопки трея нет', () => {
+  const { registration } = setup(THREE_PANELS)
+  const html = renderGrid(registration.component, { panels: THREE_PANELS })
+  assert.ok(!html.includes('data-pg-tray-toggle'), 'нечего показывать — нет и кнопки')
 })
 
-test('ширина, высота и иконка чипов берутся из раскладки', () => {
-  const bundle = loadBundle()
+test('трей: свой grid (колонки/ячейка/зазор/предел рядов) и свои панели', () => {
+  const bundle = loadBundle({ react: reactWithStateAt(6, true), reactDom: { createPortal: (node) => node } })
   bundle.localStorage.setItem(STORE_KEY, JSON.stringify({
-    v: 1, cols: 1, rows: 1, cell: 34, gap: 4, showLabels: false, hideUnplaced: false,
-    unplacedWidth: 40, unplacedHeight: 30, unplacedIcon: 20, slots: [null], pool: [],
+    v: 1, cols: 1, rows: 1, cell: 34, gap: 4, showLabels: false,
+    trayCols: 3, trayRows: 2, trayCell: 26, trayGap: 2, slots: [null], pool: [],
   }))
   const fake = fakeClientCtx(entriesOf(THREE_PANELS))
   bundle.exports.apply(fake.ctx)
   const html = renderGrid(fake.registrations[0].component, { panels: THREE_PANELS })
-  assert.match(html, /--pg-up-w:40px/)
-  assert.match(html, /--pg-up-h:30px/)
-  assert.equal((html.match(/data-glyph="20"/g) ?? []).length, 2, 'глиф чипа получает настроенный размер')
-  assert.equal((html.match(/data-glyph="16"/g) ?? []).length, 1, 'плитки сетки не затронуты')
+  assert.match(html, /class="pg-tray"/, 'панель трея — отдельная поверхность')
+  assert.match(html, /role="dialog"/)
+  assert.match(html, /--pg-tray-cols:3/)
+  assert.match(html, /--pg-tray-cell:26px/)
+  assert.match(html, /--pg-tray-gap:2px/)
+  // Предел видимых рядов: 2 ряда по 26px и один зазор 2px.
+  assert.match(html, /max-height:54px/)
+  assert.equal((html.match(/data-pg-tray-item=/g) ?? []).length, 2, 'в трее ровно не поместившиеся панели')
+  assert.match(html, /data-pg-tray-item="schedules"/)
+  assert.match(html, /data-pg-tray-item="task-board"/)
+  assert.equal((html.match(/data-pg-tile=/g) ?? []).length, 1, 'сетка не тронута')
 })
 
-test('переключатель «скрыть неразмещённые» пишется в раскладку и localStorage', () => {
+test('в edit-режиме панели трея перетаскиваются, вне его — нет', () => {
+  const stored = JSON.stringify({
+    v: 1, cols: 1, rows: 1, cell: 34, gap: 4, showLabels: false, slots: [null], pool: [],
+  })
+  /** React, у которого 4-й и 6-й useState (editing, trayOpen) принудительно true. */
+  function reactWith(forcedCalls) {
+    let call = 0
+    return {
+      ...React,
+      useState(initial) {
+        call += 1
+        const resolved = typeof initial === 'function' ? initial() : initial
+        return [forcedCalls.includes(call) ? true : resolved, () => {}]
+      },
+    }
+  }
+  function render(openedCalls) {
+    const bundle = loadBundle({ react: reactWith(openedCalls), reactDom: { createPortal: (node) => node } })
+    bundle.localStorage.setItem(STORE_KEY, stored)
+    const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+    bundle.exports.apply(fake.ctx)
+    return renderGrid(fake.registrations[0].component, { panels: THREE_PANELS })
+  }
+
+  const idle = render([6])
+  assert.equal((idle.match(/data-pg-tray-item=/g) ?? []).length, 2, 'в трее две панели')
+  assert.ok(!/data-pg-tray-item="[^"]+"[^>]*draggable="true"/.test(idle),
+    'в покое панели трея не тянутся')
+
+  const editing = render([4, 6])
+  assert.match(editing, /data-pg-editing="true"/)
+  assert.equal((editing.match(/data-pg-tray-item="[^"]+"[^>]*draggable="true"/g) ?? []).length, 2,
+    'в edit-режиме панель трея можно утащить в слот')
+})
+
+test('панель из трея перетаскивается в слот сетки', () => {
+  const harness = reactHarness()
+  const bundle = loadBundle({ react: harness.react, reactDom: { createPortal: (node) => node } })
+  bundle.localStorage.setItem(STORE_KEY, JSON.stringify({
+    v: 1, cols: 1, rows: 1, cell: 34, gap: 4, showLabels: false,
+    slots: ['plugins'], pool: [],
+  }))
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  const Grid = fake.registrations[0].component
+
+  harness.set(3, true) // editing: без него панели трея не тянутся
+  harness.set(5, true) // trayOpen
+  harness.reset()
+  renderGrid(Grid, { panels: THREE_PANELS })
+
+  const trayItem = findElement(harness, (props) => props.panel !== undefined
+    && props.panel.id === 'schedules' && typeof props.onDragStart === 'function')
+  assert.ok(trayItem, 'панель трея не нашлась')
+  trayItem.props.onDragStart('schedules')
+  assert.deepEqual(harness.get(6), { kind: 'pool', id: 'schedules' }, 'источник сброса — трей')
+
+  harness.reset()
+  renderGrid(Grid, { panels: THREE_PANELS })
+  const target = findElement(harness, (props) => props.panel !== undefined
+    && props.index === 0 && typeof props.onDrop === 'function')
+  assert.ok(target, 'плитка слота 0 не принимает сброс')
+  target.props.onDrop(0)
+
+  const layout = harness.get(1)
+  assert.equal(layout.slots[0], 'schedules', 'панель из трея встала в слот')
+  assert.ok(layout.pool.includes('plugins'), 'вытесненная панель ушла в трей')
+})
+
+test('настройки трея пишутся в раскладку и localStorage', () => {
   const harness = reactHarness()
   const bundle = loadBundle({ react: harness.react, reactDom: { createPortal: (node) => node } })
   const fake = fakeClientCtx(entriesOf(THREE_PANELS))
   bundle.exports.apply(fake.ctx)
   const Grid = fake.registrations[0].component
+  const en = fake.dicts.find((entry) => entry.locale === 'en').dict
 
   harness.set(4, true) // settingsOpen
   harness.reset()
-  renderGrid(Grid, { panels: THREE_PANELS })
+  renderGrid(Grid, { panels: THREE_PANELS, pgT: (key) => en[key] ?? key })
 
-  const switches = harness.elements.filter((element) =>
-    element.props !== null && typeof element.props === 'object' && element.props.role === 'switch')
-  assert.equal(switches.length, 4, 'четыре переключателя: подписи, пустые ряды, New Session, неразмещённые')
-  switches[3].props.onClick()
+  const row = findElement(harness, (props) => props.label === 'Tray columns' && typeof props.onChange === 'function')
+  assert.ok(row, 'в настройках нет строки «Колонки трея»')
+  row.props.onChange('3')
 
-  assert.equal(harness.get(1).hideUnplaced, true, 'настройка попала в раскладку')
-  assert.match(bundle.localStorage.getItem(STORE_KEY), /"hideUnplaced":true/, 'и записана в localStorage')
+  assert.equal(harness.get(1).trayCols, 3, 'настройка попала в раскладку')
+  assert.match(bundle.localStorage.getItem(STORE_KEY), /"trayCols":3/, 'и записана в localStorage')
 })
 
 test('edit-режим даёт ручки размера и кнопку «убрать»', () => {
@@ -590,15 +662,14 @@ test('панель настроек рендерит размеры, разме�
   assert.match(html, /role="dialog"/)
   assert.match(html, /Panels grid/)
   assert.match(html, /Columns/)
-  assert.equal((html.match(/class="pg-input"/g) ?? []).length, 7,
-    'колонки, ряды, высота, зазор плюс ширина, высота и иконка неразмещённых')
-  assert.equal((html.match(/role="switch"/g) ?? []).length, 4,
-    'подписи, пустые ряды, New Session и скрытие неразмещённых')
-  assert.match(html, /Unplaced panels/, 'у неразмещённых своя категория настроек')
-  assert.match(html, /Hide unplaced panels/)
-  assert.match(html, /Width \(px\)/)
-  assert.match(html, /Height \(px\)/)
-  assert.match(html, /Icon \(px\)/)
+  assert.equal((html.match(/class="pg-input"/g) ?? []).length, 8,
+    'колонки, ряды, высота, зазор плюс четыре настройки сетки трея')
+  assert.equal((html.match(/role="switch"/g) ?? []).length, 3,
+    'подписи, пустые ряды и New Session')
+  assert.match(html, /Tray columns/, 'у трея своя категория настроек')
+  assert.match(html, /Tray max rows/)
+  assert.match(html, /Tray row height \(px\)/)
+  assert.match(html, /Tray gap \(px\)/)
   assert.equal((html.match(/class="pg-select"/g) ?? []).length, 3, 'размещение по панели')
   assert.match(html, /Slots used: 3 \/ 10/)
   assert.match(html, /Reset layout/)

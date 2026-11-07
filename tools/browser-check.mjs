@@ -138,7 +138,9 @@ const STATE = `(() => {
       active: node.getAttribute('data-pg-active') === 'true',
     })),
     empties: root.querySelectorAll('[data-pg-empty]').length,
-    chips: root.querySelectorAll('.pg-chip').length,
+    panels: children.length - 1,
+    trayToggle: !!root.querySelector('[data-pg-tray-toggle]'),
+    trayCount: Number(root.querySelector('[data-pg-tray-toggle]')?.getAttribute('data-pg-count') ?? 0),
     controls: [...root.querySelectorAll('.pg-btn')].map((node) => node.getAttribute('aria-label')),
     // Геометрия кнопок шапки: чужой плагин с тем же префиксом класса
     // (padding 0 12px при ширине 20px) схлопывал глиф до нуля — иконки пропадали.
@@ -156,6 +158,43 @@ const STATE = `(() => {
     }),
     rowText: (row ? row.innerText : '').trim(),
     stored: window.localStorage.getItem(${JSON.stringify(STORE_KEY)}),
+  }
+})()`
+
+/** Снять состояние открытой панели трея. */
+const TRAY_STATE = `(() => {
+  const tray = document.querySelector('[data-pg-tray]')
+  if (!tray) return { open: false }
+  const rect = tray.getBoundingClientRect()
+  const grid = tray.querySelector('.pg-tray-grid')
+  const row = document.querySelector('[data-pg-root]')?.closest('button') ?? null
+  const sidebar = document.querySelector('div[data-slot="sidebar"]')
+  const column = sidebar ? sidebar.closest('div[class*="sidebarCol"]') : null
+  const columnRect = column ? column.getBoundingClientRect() : null
+  const gridColumns = grid ? getComputedStyle(grid).gridTemplateColumns : ''
+  return {
+    open: true,
+    visible: getComputedStyle(tray).visibility !== 'hidden',
+    position: getComputedStyle(tray).position,
+    left: Math.round(rect.left),
+    top: Math.round(rect.top),
+    width: Math.round(rect.width),
+    height: Math.round(rect.height),
+    right: Math.round(rect.right),
+    bottom: Math.round(rect.bottom),
+    items: tray.querySelectorAll('[data-pg-tray-item]').length,
+    ids: [...tray.querySelectorAll('[data-pg-tray-item]')].map((node) => node.getAttribute('data-pg-tray-item')),
+    draggable: [...tray.querySelectorAll('[data-pg-tray-item]')].filter((node) => node.getAttribute('draggable') === 'true').length,
+    cols: gridColumns === '' ? 0 : gridColumns.split(' ').filter((part) => part.length > 0).length,
+    gridHeight: grid ? Math.round(grid.getBoundingClientRect().height) : null,
+    title: tray.querySelector('.pg-tray-title')?.textContent ?? null,
+    anchorBottom: row ? Math.round(row.getBoundingClientRect().bottom) : null,
+    column: columnRect === null ? null : {
+      left: Math.round(columnRect.left),
+      width: Math.round(columnRect.width),
+      height: Math.round(columnRect.height),
+    },
+    viewport: { width: window.innerWidth, height: window.innerHeight },
   }
 })()`
 
@@ -193,11 +232,11 @@ try {
     wide.tiles.every((tile) => tile.svg > 0 || tile.monogram), wide.tiles)
   check('подпись строки списка не мешает сетке', wide.rowText === '', wide.rowText)
   check('сетка занимает ширину строки', wide.gridWidth > 150, wide.gridWidth)
-  check('кнопки шапки держат размер 20×20 без отступов',
-    wide.controlBoxes.length === 2 && wide.controlBoxes.every((box) =>
+  check('кнопки шапки (edit, settings, трей) держат размер 20×20 без отступов',
+    wide.controlBoxes.length === 3 && wide.controlBoxes.every((box) =>
       box.width === 20 && box.height === 20 && box.padding === '0px'), wide.controlBoxes)
   check('глиф в кнопках шапки не схлопнут',
-    wide.controlBoxes.length === 2 && wide.controlBoxes.every((box) => box.glyphWidth >= 12),
+    wide.controlBoxes.length === 3 && wide.controlBoxes.every((box) => box.glyphWidth >= 12),
     wide.controlBoxes.map((box) => ({ label: box.label, glyphWidth: box.glyphWidth })))
 
   console.log('\n— освобождённая вертикаль —')
@@ -206,6 +245,37 @@ try {
   check('компактная сетка ниже штатного списка', wide.rowHeight < nativeHeight,
     { row: wide.rowHeight, native: nativeHeight })
   check('у списка workspace\'ов появилось место', wide.regionHeight >= 200, wide.regionHeight)
+
+  console.log('\n— трей: кнопка и панель поверх сайдбара —')
+  // Штатная ёмкость 2×5 = 10 слотов; всё, что сверх, должно уехать в трей.
+  check('счётчик трея равен числу не поместившихся панелей',
+    wide.trayToggle === true && wide.trayCount === wide.panels - wide.tiles.length,
+    { toggle: wide.trayToggle, count: wide.trayCount, panels: wide.panels, tiles: wide.tiles.length })
+  const openTray = (label) => evaluate(`document.querySelector('[data-pg-tray-toggle]')
+    ?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
+  const closeTray = () => evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+  await openTray()
+  await pause(450)
+  const traySmall = await evaluate(TRAY_STATE)
+  await shot('tray-small.png')
+  check('кнопка открыла панель трея', traySmall.open === true && traySmall.visible === true, traySmall)
+  check('трей — fixed-панель в границах сайдбара',
+    traySmall.position === 'fixed' && traySmall.column !== null
+      && traySmall.left >= traySmall.column.left
+      && traySmall.right <= traySmall.column.left + traySmall.column.width,
+    { tray: { left: traySmall.left, right: traySmall.right }, column: traySmall.column })
+  check('трей встаёт под своей строкой и не уезжает за край окна',
+    traySmall.top >= traySmall.anchorBottom && traySmall.bottom <= traySmall.viewport.height,
+    { top: traySmall.top, anchorBottom: traySmall.anchorBottom, bottom: traySmall.bottom })
+  check('трей не закрывает сайдбар целиком',
+    traySmall.column !== null && traySmall.height < traySmall.column.height - 40,
+    { height: traySmall.height, column: traySmall.column })
+  check('в трее ровно один элемент и своя сетка в 4 колонки',
+    traySmall.items === wide.trayCount && traySmall.cols === 4 && traySmall.title !== '',
+    { items: traySmall.items, cols: traySmall.cols, title: traySmall.title })
+  await closeTray()
+  await pause(350)
+  check('Escape закрывает трей', (await evaluate(`!document.querySelector('[data-pg-tray]')`)) === true)
 
   console.log('\n— edit-режим, resize, drag & drop —')
   await evaluate(`document.querySelector('[aria-label="Edit layout"], [aria-label="Редактировать раскладку"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
@@ -277,115 +347,165 @@ try {
   })()`)
   await shot('settings.png')
   check('панель настроек открылась', dialog.open === true)
-  check('семь числовых настроек', dialog.inputs === 7, dialog.inputs)
-  check('четыре переключателя', dialog.switches === 4, dialog.switches)
-  check('размещение по каждой панели', dialog.selects === wide.tiles.length,
-    { selects: dialog.selects, tiles: wide.tiles.length })
+  check('восемь числовых настроек', dialog.inputs === 8, dialog.inputs)
+  check('три переключателя', dialog.switches === 3, dialog.switches)
+  check('размещение по каждой панели', dialog.selects === wide.panels,
+    { selects: dialog.selects, panels: wide.panels })
 
   const geometry = await evaluate(`(() => {
     const modal = document.querySelector('.pg-modal')
     if (!modal) return { open: false }
     const body = modal.querySelector('.pg-modal-body')
-    const section = [...modal.querySelectorAll('.pg-section')]
-      .find((node) => /Unplaced panels|Неразмещённые панели/.test(node.textContent ?? '')) ?? null
+    const sections = [...modal.querySelectorAll('.pg-section')]
+    const traySection = sections.find((node) => {
+      const head = node.querySelector('.pg-section-head')
+      return head !== null && /Tray|Трей|收纳栏/.test(head.textContent ?? '')
+    }) ?? null
     const rect = modal.getBoundingClientRect()
     return {
       open: true,
       height: Math.round(rect.height),
       viewport: window.innerHeight,
       scroll: body ? { content: body.scrollHeight, box: body.clientHeight } : null,
-      section: section !== null,
-      rows: section ? section.querySelectorAll('.pg-row').length : 0,
+      traySection: traySection !== null,
+      trayInputs: traySection ? traySection.querySelectorAll('.pg-input').length : 0,
     }
   })()`)
-  check('категория «Неразмещённые панели» на месте с переключателем и тремя размерами',
-    geometry.section === true && geometry.rows === 4, geometry)
+  check('категория «Трей» со своими четырьмя размерами',
+    geometry.traySection === true && geometry.trayInputs === 4, geometry)
   check('модалка влезает в окно, тело прокручивается',
     geometry.height <= geometry.viewport && geometry.scroll !== null,
     { height: geometry.height, viewport: geometry.viewport, scroll: geometry.scroll })
 
-  console.log('\n— неразмещённые панели —')
-  // Скрытие чипов действует вне edit-режима (в нём они нужны для drag & drop),
-  // а edit-режим мы включили выше — гасим его тем же кнопками.
-  await evaluate(`document.querySelector('[aria-label="Finish editing"], [aria-label="Завершить редактирование"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
-  await pause(400)
-  // Сценарий пользователя: панель снята с размещения в списке «Размещение»,
-  // но продолжает висеть чипом под сеткой.
-  const unplaced = await evaluate(`(() => {
-    const modal = document.querySelector('.pg-modal')
-    const select = modal ? modal.querySelector('.pg-select') : null
-    if (!select) return { ok: false }
-    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set
-    setter.call(select, '')
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-    return { ok: true }
-  })()`)
-  await pause(500)
-
-  const CHIP_STATE = `(() => {
-    const root = document.querySelector('[data-pg-root="grid"]')
-    const chip = root ? root.querySelector('.pg-chip') : null
-    const rect = chip ? chip.getBoundingClientRect() : null
-    return {
-      chips: root ? root.querySelectorAll('.pg-chip').length : null,
-      width: rect ? Math.round(rect.width) : null,
-      height: rect ? Math.round(rect.height) : null,
-      icon: chip && chip.querySelector('svg') ? Number(chip.querySelector('svg').getAttribute('width')) : null,
-    }
-  })()`
-  const chipDefault = await evaluate(CHIP_STATE)
-  await shot('unplaced-chip.png')
-  check('снятая с размещения панель висит чипом под сеткой',
-    unplaced.ok === true && chipDefault.chips === 1, { unplaced, chip: chipDefault })
-  check('размер чипа по умолчанию', chipDefault.width === 26 && chipDefault.height === 22,
-    chipDefault)
-  check('иконка чипа по умолчанию', chipDefault.icon === 14, chipDefault)
-
-  // Размеры чипа: три числовых поля своей категории.
-  const sized = await evaluate(`(() => {
+  console.log('\n— трей: наполненность и своя сетка —')
+  // Сжимаем сетку до 1×1 — в трей уезжает всё, кроме одной панели, и высота
+  // панели трея обязана вырасти вслед за содержимым.
+  const squeezed = await evaluate(`(() => {
     const modal = document.querySelector('.pg-modal')
     const inputs = modal ? [...modal.querySelectorAll('.pg-input')] : []
-    if (inputs.length < 7) return { ok: false, count: inputs.length }
+    if (inputs.length < 8) return { ok: false, count: inputs.length }
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
-    const values = ['40', '30', '20']
-    for (let i = 0; i < 3; i += 1) {
-      setter.call(inputs[4 + i], values[i])
-      inputs[4 + i].dispatchEvent(new Event('input', { bubbles: true }))
-    }
+    setter.call(inputs[0], '1')
+    inputs[0].dispatchEvent(new Event('input', { bubbles: true }))
+    setter.call(inputs[1], '1')
+    inputs[1].dispatchEvent(new Event('input', { bubbles: true }))
     return { ok: true }
   })()`)
   await pause(500)
-  const chipSized = await evaluate(CHIP_STATE)
-  check('ширина, высота и иконка применяются к чипу',
-    sized.ok === true && chipSized.width === 40 && chipSized.height === 30 && chipSized.icon === 20,
-    { sized, chip: chipSized })
+  // Настройки закрываем Escape-ом, edit-режим гасим: трей проверяем в обычном
+  // виде — и скриншот в docs/tray.png снимается уже без канаваса и ручек.
+  await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+  await pause(300)
+  await evaluate(`document.querySelector('[aria-label="Finish editing"], [aria-label="Завершить редактирование"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
+  await pause(350)
+  const narrow = await evaluate(STATE)
+  await shot('narrow-grid.png')
+  check('сетка сжалась до одного слота, остальные панели — в трее',
+    squeezed.ok === true && narrow.tiles.length === 1 && narrow.trayCount === wide.panels - 1,
+    { squeezed, tiles: narrow.tiles.length, trayCount: narrow.trayCount, panels: wide.panels })
 
-  // Переключатель «скрыть неразмещённые панели».
-  const clickUnplacedSwitch = `(() => {
+  await openTray()
+  await pause(450)
+  const trayBig = await evaluate(TRAY_STATE)
+  await shot('tray.png')
+  check('в трее все не поместившиеся панели',
+    trayBig.open === true && trayBig.items === narrow.trayCount && trayBig.ids.length === trayBig.items,
+    { items: trayBig.items, count: narrow.trayCount, ids: trayBig.ids })
+  check('свой grid трея: 4 колонки, ряды по содержимому',
+    trayBig.cols === 4 && trayBig.gridHeight === 3 * 30 + 2 * 4,
+    { cols: trayBig.cols, gridHeight: trayBig.gridHeight })
+  check('высота трея выросла вслед за наполненностью',
+    traySmall.open === true && trayBig.height > traySmall.height,
+    { small: traySmall.height, big: trayBig.height })
+  check('трей по-прежнему не закрывает сайдбар целиком',
+    trayBig.column !== null && trayBig.height < trayBig.column.height,
+    { height: trayBig.height, column: trayBig.column })
+
+  // Своя сетка трея настраивается: 6 колонок кладут те же 10 панелей в 2 ряда,
+  // и панель снова становится ниже — высота следует за наполненностью.
+  await evaluate(`document.querySelector('[aria-label="Grid settings"], [aria-label="Настройки сетки"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
+  await pause(400)
+  const colsSix = await evaluate(`(() => {
     const modal = document.querySelector('.pg-modal')
-    const switches = modal ? modal.querySelectorAll('[role="switch"]') : []
-    switches[3]?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
-    return switches.length
-  })()`
-  await evaluate(clickUnplacedSwitch)
-  await pause(400)
-  const chipHidden = await evaluate(CHIP_STATE)
-  const unplacedStored = await evaluate(`window.localStorage.getItem(${JSON.stringify(STORE_KEY)})`)
-  await shot('unplaced-hidden.png')
-  check('настройка «скрыть неразмещённые» убирает чип', chipHidden.chips === 0, chipHidden)
-  check('раскладка запомнила скрытие и размеры',
-    typeof unplacedStored === 'string' && unplacedStored.includes('"hideUnplaced":true')
-      && unplacedStored.includes('"unplacedWidth":40') && unplacedStored.includes('"unplacedIcon":20'),
-    unplacedStored)
+    const inputs = modal ? [...modal.querySelectorAll('.pg-input')] : []
+    if (inputs.length < 8) return { ok: false }
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+    setter.call(inputs[4], '6')
+    inputs[4].dispatchEvent(new Event('input', { bubbles: true }))
+    return { ok: true }
+  })()`)
+  await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+  await pause(450)
+  const trayWide = await evaluate(TRAY_STATE)
+  await shot('tray-6-cols.png')
+  const storedTray = await evaluate(`window.localStorage.getItem(${JSON.stringify(STORE_KEY)})`)
+  check('tray grid настраивается: 6 колонок — 2 ряда',
+    colsSix.ok === true && trayWide.cols === 6 && trayWide.gridHeight === 2 * 30 + 4,
+    { cols: trayWide.cols, gridHeight: trayWide.gridHeight })
+  check('панель стала ниже: высота идёт за содержимым', trayWide.height < trayBig.height,
+    { six: trayWide.height, four: trayBig.height })
+  check('настройка сетки трея сохранена',
+    typeof storedTray === 'string' && storedTray.includes('"trayCols":6'), storedTray)
 
-  await evaluate(clickUnplacedSwitch)
-  await pause(400)
-  const chipBack = await evaluate(CHIP_STATE)
-  check('выключение возвращает чип с настроенным размером',
-    chipBack.chips === 1 && chipBack.width === 40 && chipBack.icon === 20, chipBack)
+  // Клик мимо панели закрывает трей; повторный клик по кнопке — тоже.
+  await evaluate(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, view: window }))`)
+  await pause(350)
+  check('клик мимо панели закрывает трей',
+    (await evaluate(`!document.querySelector('[data-pg-tray]')`)) === true)
+  await openTray()
+  await pause(350)
+  await openTray()
+  await pause(350)
+  check('повторный клик по кнопке закрывает трей',
+    (await evaluate(`!document.querySelector('[data-pg-tray]')`)) === true)
 
-  // Вернуть панель в сетку: следующие проверки считают плитки, и оставленная
-  // в пуле панель сломала бы их предусловие («раскладка сброшена»).
+  // В edit-режиме панели трея перетаскиваются в слоты — как раньше чипы.
+  await evaluate(`document.querySelector('[aria-label="Edit layout"], [aria-label="Редактировать раскладку"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
+  await pause(350)
+  await openTray()
+  await pause(400)
+  const trayEdit = await evaluate(TRAY_STATE)
+  check('в edit-режиме панели трея перетаскиваются',
+    trayEdit.open === true && trayEdit.draggable === trayEdit.items,
+    { draggable: trayEdit.draggable, items: trayEdit.items })
+
+  // Настоящий drag & drop из трея (портал в body) в слот сетки: сетка 1×1, слот
+  // занят — значит панель меняется местами с вытесненной, но обе не теряются.
+  const trayDrag = await evaluate(`(() => {
+    const item = document.querySelector('[data-pg-tray-item]')
+    const tile = document.querySelector('[data-pg-tile]')
+    if (!item || !tile) return { ok: false }
+    const data = new DataTransfer()
+    item.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: data }))
+    return { ok: true, id: item.getAttribute('data-pg-tray-item'), before: tile.getAttribute('data-pg-tile') }
+  })()`)
+  await pause(350)
+  await evaluate(`(() => {
+    const tile = document.querySelector('[data-pg-tile]')
+    const data = new DataTransfer()
+    tile.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data }))
+    tile.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }))
+    return true
+  })()`)
+  await pause(500)
+  const afterTrayDrag = await evaluate(STATE)
+  const trayAfterDrag = await evaluate(TRAY_STATE)
+  await shot('tray-drag.png')
+  check('панель из трея встала в слот сетки',
+    trayDrag.ok === true && afterTrayDrag.tiles.length === 1
+      && afterTrayDrag.tiles[0].id === trayDrag.id,
+    { dragged: trayDrag.id, tiles: afterTrayDrag.tiles.map((tile) => tile.id) })
+  check('вытесненная панель уехала в трей, обе не потерялись',
+    trayAfterDrag.open === true && trayAfterDrag.ids.includes(trayDrag.before)
+      && !trayAfterDrag.ids.includes(trayDrag.id),
+    { displaced: trayDrag.before, ids: trayAfterDrag.ids })
+  await closeTray()
+  await evaluate(`document.querySelector('[aria-label="Finish editing"], [aria-label="Завершить редактирование"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
+  await pause(350)
+
+  // Сброс раскладки: сетка возвращается к 2×5, настройки трея — к дефолтам.
+  await evaluate(`document.querySelector('[aria-label="Grid settings"], [aria-label="Настройки сетки"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
+  await pause(400)
   const resetFromDialog = await evaluate(`(() => {
     const modal = document.querySelector('.pg-modal')
     const button = modal
@@ -394,13 +514,20 @@ try {
     if (button) button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
     return !!button
   })()`)
-  await pause(400)
+  await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+  await pause(450)
   const afterReset = await evaluate(STATE)
-  check('«Сбросить раскладку» возвращает неразмещённую панель в сетку',
-    resetFromDialog === true && afterReset.chips === 0 && afterReset.tiles.length === wide.tiles.length,
-    { reset: resetFromDialog, chips: afterReset.chips, tiles: afterReset.tiles.length, boot: wide.tiles.length })
+  const resetStored = await evaluate(`window.localStorage.getItem(${JSON.stringify(STORE_KEY)})`)
+  check('«Сбросить раскладку» возвращает сетку 2×5 и дефолтный трей',
+    resetFromDialog === true && afterReset.tiles.length === wide.tiles.length
+      && afterReset.trayCount === wide.trayCount
+      && (typeof resetStored !== 'string' || resetStored.includes('"trayCols":4')),
+    { reset: resetFromDialog, tiles: afterReset.tiles.length, boot: wide.tiles.length, tray: resetStored })
 
   console.log('\n— настройка «убрать New Session» —')
+  // Панель настроек закрылась на предыдущем шаге — открываем заново.
+  await evaluate(`document.querySelector('[aria-label="Grid settings"], [aria-label="Настройки сетки"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
+  await pause(400)
   const clickThirdSwitch = `(() => {
     const modal = document.querySelector('.pg-modal')
     const switches = modal ? modal.querySelectorAll('[role="switch"]') : []
@@ -445,6 +572,9 @@ try {
   const restored = await evaluate(STATE)
   check('раскладка сброшена, плитки на месте', restored.tiles.length === wide.tiles.length,
     { tiles: restored.tiles.length, boot: wide.tiles.length, ids: restored.tiles.map((tile) => tile.id) })
+  check('после сброса трей снова держит одну не поместившуюся панель',
+    restored.trayToggle === true && restored.trayCount === wide.panels - wide.tiles.length,
+    { toggle: restored.trayToggle, count: restored.trayCount })
 
   console.log('\n— свёрнутый сайдбар (рейка) —')
   await evaluate(`(() => {

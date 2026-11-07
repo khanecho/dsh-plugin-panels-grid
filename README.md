@@ -31,7 +31,7 @@ back. Measured in a live browser: the workspace region grew from 186px to 262px.
 - **Clicking the open panel returns to the conversation.** The tile of the panel
   that is currently in the main column is a toggle: the first click opens it, the
   second one puts the main column back to the conversation you came from
-  (`activePanelId = null`). Same for a chip of an unplaced panel and for
+  (`activePanelId = null`). Same for a panel opened from the tray and for
   Enter/Space on a focused tile.
 - **Edit mode** — the pencil button to the right of the grid. Tiles become
   draggable (HTML5 drag & drop), an empty slot accepts a drop, and every tile gets
@@ -41,8 +41,8 @@ back. Measured in a live browser: the workspace region grew from 186px to 262px.
   of columns and the bottom edge changes the number of rows.
 - **Settings panel** — the sliders button. Columns, rows, row height, gap, labels
   under the icons, compact mode, hiding the native “New Session” button,
-  a category of its own for **unplaced panels** (hide them, set their box width,
-  height and icon size), per-panel slot assignment and a layout reset.
+  a category of its own for the **tray** (its columns, max rows, row height and
+  gap), per-panel slot assignment and a layout reset.
 - **Compact mode** (default on). Outside edit mode the trailing empty rows are not
   drawn — otherwise a 2×5 grid occupies exactly the same 200px as the native list
   and the whole point is lost. Turn it off for a permanent X×Y canvas.
@@ -50,14 +50,25 @@ back. Measured in a live browser: the workspace region grew from 186px to 262px.
   button from the expanded sidebar (38px plus its 12px margin) and hands the row
   back to the workspace list. The collapsed rail keeps its icon, so the click
   target does not disappear there; the keyboard shortcut works either way.
-- **Nothing gets lost.** Panels that do not fit the grid — or that you took out of
-  it with the tile's `×` or the *Not placed* choice — appear as chips under the grid
-  and can be dragged back into a slot.
-- **Unplaced panels are a setting, not a rule.** The **Unplaced panels** category in
-  settings has one switch (*Hide unplaced panels*: the chips row disappears outside
-  edit mode — in edit mode it stays, because that is where you drag them back) and
-  three numbers for the chip box: width, height and icon size (default 26 × 22px,
-  14px icon). When hidden, the panels stay reachable through the *Placement* list.
+- **Nothing gets lost — everything else goes to the tray.** A panel that does not
+  fit the grid, or that you took out with the tile's `×` or the *Not placed* choice,
+  is not gone: it waits in the **tray**. In edit mode a tray item is dragged back
+  into a slot; outside edit mode the tray is one click away.
+- **A tray button of its own** — the third button in the control column, with an
+  inbox glyph and a badge showing how many panels are waiting. It appears only while
+  the tray has something in it.
+- **The tray opens over the sidebar, not over your work.** It is a floating panel
+  as wide as the panel list, anchored under its own row, and — this is the point —
+  **it has no set height**: the panel is header plus grid rows, so it grows and
+  shrinks with its content and only stops at the window edge. The rest of the
+  sidebar stays visible around it instead of being covered by a modal sheet.
+- **The tray has its own grid.** 4 columns by default, its own row height and gap,
+  and `trayRows` as the visible-row cap — beyond it the grid scrolls inside the
+  panel. All four numbers live in the **Tray** category of the settings panel and
+  work as fresh-layout defaults in the composition entry.
+- **Closes the way a popover should**: a second click of its button, a click outside,
+  `Escape` (when the settings panel is open, `Escape` belongs to it), or choosing a
+  panel — the panel opens in the main column and the tray gets out of the way.
 - **Collapsed sidebar (rail).** In the rail the grid is replaced by one compact
   3×3 glyph; clicking it expands the sidebar. Native panel icons stay in place.
 
@@ -140,9 +151,9 @@ dsh plugin --profile web remove @khanecho/dsh-plugin-panels-grid
 The workspace and session names in these screenshots are placeholders, and the
 account/quota widgets are left out of the frame.
 
-| Edit mode | Settings | Collapsed sidebar (rail) |
-|---|---|---|
-| <img src="docs/edit-mode.png" alt="Edit mode: draggable tiles with remove badges, dashed empty slots and resize handles" width="240"> | <img src="docs/settings.png" alt="Settings panel: columns, rows, row height, gap, labels, compact mode and per-panel slot assignment" width="420"> | <img src="docs/rail.png" alt="Collapsed sidebar with the compact grid glyph among the native panel icons" width="240"> |
+| Edit mode | Settings | Tray over the sidebar | Collapsed sidebar (rail) |
+|---|---|---|---|
+| <img src="docs/edit-mode.png" alt="Edit mode: draggable tiles with remove badges, dashed empty slots and resize handles" width="240"> | <img src="docs/settings.png" alt="Settings panel: columns, rows, row height, gap, labels, compact mode and per-panel slot assignment" width="420"> | <img src="docs/tray.png" alt="The panels tray opened over the sidebar: ten panel buttons in a four-column grid, with a count badge on the tray button and the workspace list still visible below" width="240"> | <img src="docs/rail.png" alt="Collapsed sidebar with the compact grid glyph among the native panel icons" width="240"> |
 
 ## Configuration
 
@@ -158,11 +169,12 @@ profile's `cordis.patch.yml`:
     cell: 34      # row height in px (22..72)
     gap: 4        # gap in px (0..12)
     showLabels: false
+    compact: true           # hide trailing empty rows outside edit mode
     hideNewSession: false   # start a fresh layout with the native New Session button hidden
-    hideUnplaced: false     # start a fresh layout without the chips row under the grid
-    unplacedWidth: 26       # unplaced chip box width in px (16..120)
-    unplacedHeight: 22      # unplaced chip box height in px (16..72)
-    unplacedIcon: 14        # icon inside an unplaced chip in px (8..48)
+    trayCols: 4             # tray grid columns (1..6)
+    trayRows: 4             # visible tray rows before the grid scrolls (1..12)
+    trayCell: 30            # tray row height in px (22..72)
+    trayGap: 4              # tray gap in px (0..12)
 ```
 
 The browser half reads them once on mount through `GET /panels-grid/config`; if
@@ -177,8 +189,11 @@ the layout, and this entry only carries the defaults for a fresh one.
 
 The user's own arrangement lives in the browser: `localStorage` key
 `dsh-panels-grid.v1` (`cols`, `rows`, `cell`, `gap`, `showLabels`, `compact`,
-`hideNewSession`, `hideUnplaced`, `unplacedWidth`, `unplacedHeight`, `unplacedIcon`,
-`slots`, `pool`). It is per-browser UI state, not host configuration.
+`hideNewSession`, `trayCols`, `trayRows`, `trayCell`, `trayGap`, `slots`, `pool`).
+It is per-browser UI state, not host configuration. The key did not change with the
+tray, so a layout stored by an earlier version is picked up as is: the tray fields
+fall back to their defaults and the old `hideUnplaced`/`unplaced*` keys are simply
+ignored.
 
 ## How it works
 
@@ -233,6 +248,22 @@ plugin is allowed to do here*. Verified against DeepSeek Harness 0.2.1-rc.2:
    monogram, and each tile is wrapped in its own error boundary: a crashing
    foreign glyph becomes a monogram instead of taking the whole row down.
 
+5. **The tray is a body portal, and that is deliberate.** The sidebar clips its
+   overflow on two levels (`sidebarCol` and the app `frame`), so an absolutely
+   positioned panel inside the grid would be cut off exactly where it needs to
+   extend. The tray therefore renders through `createPortal` into `document.body`
+   with `position: fixed`, at `z-index` below the settings dialog. Its geometry is
+   measured from the panel list row (`button` → `nav`), so the panel is as wide as
+   the list, sits under its own row, and is re-measured on `resize` and on any
+   captured `scroll`. It has **no height**: the element is header plus grid rows, so
+   the height follows the content; `trayRows` caps the grid (which then scrolls) and
+   the viewport edge caps the panel. The first frame renders hidden until that
+   measurement lands, so the panel never flashes in a wrong corner.
+
+   The panel paints `--dsw-alias-bg-layer-1`, not `--dsw-alias-bg-overlay`: the
+   overlay token is 95% alpha, and sidebar text bleeding through a floating panel
+   reads as a rendering bug.
+
 The plugin styles with theme tokens (`--dsw-alias-*`) and its own `--pg-*`
 variables only — no literal colours except the modal scrim and its shadow, so
 light and dark themes both work.
@@ -242,8 +273,8 @@ light and dark themes both work.
 ```sh
 npm install          # react + react-dom, only for the tests
 npm run check        # node --check on both halves
-npm test             # 28 tests: host half + client half (real React, SSR render)
-npm run verify:browser   # 37 checks in a real browser over CDP
+npm test             # 31 tests: host half + client half (real React, SSR render)
+npm run verify:browser   # 53 checks in a real browser over CDP
 ```
 
 The unit suite covers the default-export form the loader reads, the “no Harness
@@ -251,8 +282,9 @@ packages imported” invariant for both halves, the composition-entry defaults, 
 HTTP route, the slot registration, the structural CSS invariants, glyph relay, the
 tile error boundary, compact mode, the rail, persistence, drag & drop (driven
 through a stand-in React with persistent `useState` and element capture) and the
-unplaced-panels category: the chips row, its box and icon sizes, the hide switch in
-both directions and its persistence.
+tray: the badge and the button appearing only when the tray is not empty, its own
+grid variables, the panel's items, the tray-to-slot drag channel, and the four tray
+settings written into `localStorage`.
 
 The SSR renderer in this Node build cannot exercise an error boundary, so the
 boundary's contract is asserted directly (derived state + fallback).
@@ -260,9 +292,12 @@ boundary's contract is asserted directly (derived state + fallback).
 `npm run verify:browser` is the live check: it opens the Web UI in headless
 chromium over CDP and asserts what SSR cannot show — how many native rows are
 hidden, how much height the workspace region gained, a real drag & drop, the
-settings dialog including both directions of the “New Session” and “Hide unplaced
-panels” switches, the chip box measured before and after its numbers change, and the
-console. It prints 37 checks and writes screenshots. One of them, the workspace
+settings dialog including both directions of the “New Session” switch, and the whole
+tray story: the badge count, the fixed panel staying inside the sidebar's bounds and
+under its own row, the panel not covering the whole sidebar, its height growing from
+one tray item to ten, the same ten items getting shorter at six columns instead of
+four, all four close paths, a real drag & drop from the tray into a slot, and the
+console. It prints 53 checks and writes screenshots. One of them, the workspace
 region height, is environment-dependent: in a profile whose sidebar already carries
 many panels the region stays small, so a red line there is not a plugin failure.
 
@@ -297,7 +332,11 @@ CI runs `check` and `test` on Node 22 and 24
   columns and compact mode, not from a different position in the sidebar.
 - The layout is stored in `localStorage`: every browser and every profile keeps
   its own arrangement.
-- The toggle covers the tiles and chips of the grid. Native rows of the sidebar
+- The tray's geometry depends on the same shell structure the CSS rules do: the
+  measurement walks from our root up to the row `button` and its `nav`. If that
+  markup changes, the tray falls back to a safe default rectangle in the top-left of
+  the viewport instead of disappearing.
+- The toggle covers the tiles and tray items. Native rows of the sidebar
   list — the shell's own `PanelRow` — still call `ctx.layout.selectPanel(id)`
   unconditionally, so a repeat click there is a no-op; a plugin cannot change
   that handler, it would need a core patch.

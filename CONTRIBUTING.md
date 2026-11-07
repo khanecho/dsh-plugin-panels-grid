@@ -7,7 +7,8 @@ Thanks for taking a look. This is a small plugin, so the process is small too.
 - **Bug reports** are most useful with: your DeepSeek Harness version
   (`dsh --version`), your browser, what you expected the sidebar to look like, and
   what it looked like instead. If the layout itself is odd, mention whether the
-  panel you expected is visible as a chip under the grid.
+  panel you expected is sitting in the tray (the inbox button with the count badge)
+  instead of the grid.
 - **Feature ideas** are welcome, but this plugin deliberately stays narrow: it
   arranges the existing panel buttons, it does not add panels, panels' contents or
   a second sidebar.
@@ -30,7 +31,7 @@ apply after a page reload, edits to `lib/index.js` after a host restart.
 
 ```sh
 npm run check     # syntax of both halves
-npm test          # 24 unit/host tests
+npm test          # 31 unit/host tests
 ```
 
 If you touched anything the user can see, also run the live check against a

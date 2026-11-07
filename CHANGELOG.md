@@ -6,6 +6,32 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Panels tray.** Everything that does not fit the grid now goes to a tray instead
+  of a row of chips under it: a panel taken out with the tile's `×`, a panel set to
+  *Not placed* in the placement list, and a panel that simply has no free slot.
+- A **separate tray button** — the third one in the control column, after *edit* and
+  *settings* — with an inbox glyph and a count badge. It only exists while the tray
+  has something in it.
+- The tray opens as a **panel over the main sidebar**: a `position: fixed` portal
+  into `document.body` (the sidebar clips its overflow on two levels, so an
+  in-place absolutely positioned panel would be cut off), as wide as the panel list
+  and anchored right under its own row, never past the window edge.
+- The panel **has no set height**: it is header + grid rows, so it grows and shrinks
+  with its content and only stops at the window edge — the rest of the sidebar stays
+  visible around it. `trayRows` caps the visible rows; beyond that the grid scrolls
+  inside the panel.
+- The tray has **its own grid**: `trayCols` (1..6, default 4), `trayRows` (max visible
+  rows, 1..12, default 4), `trayCell` (row height, 22..72, default 30) and `trayGap`
+  (0..12, default 4), all editable in the settings panel and usable as fresh-layout
+  defaults in the composition entry.
+- Closes on a second click of its button, on a click outside the panel, on `Escape`
+  (when the settings panel is open, `Escape` belongs to it), and after choosing a
+  panel — the panel opens in the main column and the tray gets out of the way.
+- In edit mode tray items are draggable into grid slots, the same channel the chips
+  used before.
+
 ### Changed
 
 - **Renamed to the workspace convention.** Package name `dsh-panels-grid` →
@@ -37,6 +63,16 @@ All notable changes to this plugin are documented here. The format follows
   keyboard path (Enter/Space on a tile) go through the same bridge. A build
   without `ctx.layout.panelInfo` keeps the old behaviour: plain selection.
 
+### Removed
+
+- The **chips row** under the grid and the settings category **Unplaced panels**
+  (`hideUnplaced`, `unplacedWidth`, `unplacedHeight`, `unplacedIcon`). The tray
+  replaces both: hidden is now the default state of an unplaced panel (it waits in a
+  closed tray), and the chip box is replaced by the tray grid.
+- The `localStorage` key did not change (`dsh-panels-grid.v1`), so an existing layout
+  keeps working: a stored `cols`/`rows`/`slots`/`pool` is applied as before, the new
+  tray fields fall back to their defaults, and the old `unplaced*` keys are ignored.
+
 ### Fixed
 
 - The grid row no longer disappears when a foreign panel plugin hides its own
@@ -56,6 +92,20 @@ All notable changes to this plugin are documented here. The format follows
   podgroups plugin renamed its styles to `pod-` — and `npm run verify:browser`
   now asserts that both header buttons stay 20×20 with `padding: 0px` and a
   glyph of at least 12px, so a future prefix clash fails the run (39 checks).
+
+### Notes
+
+- Verified live against DeepSeek Harness 0.2.1-rc.2: **31 unit tests** and **51 live
+  checks** in headless chromium over CDP. The tray checks cover the button badge, the
+  fixed panel staying inside the sidebar bounds and under its own row, the panel not
+  covering the whole sidebar, the height growing from one tray item to ten, the same
+  ten items getting shorter at six columns instead of four, all four close paths,
+  dragging from the tray in edit mode, and `Escape` ordering against the settings
+  panel. The reported case is reproduced live: squeeze the grid to a single slot and
+  watch every other panel end up in the tray.
+- The panel is opaque on purpose: `--dsw-alias-bg-overlay` is 95% alpha, and sidebar
+  text bleeding through a floating panel reads as a bug, so the tray paints
+  `--dsw-alias-bg-layer-1` instead.
 
 ## [0.3.0] - 2026-10-21
 
