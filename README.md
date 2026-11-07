@@ -80,9 +80,12 @@ back. Measured in a live browser: the workspace region grew from 186px to 262px.
   and `trayRows` as the visible-row cap — beyond it the grid scrolls inside the
   panel. All four numbers live in the **Tray** category of the settings panel and
   work as fresh-layout defaults in the composition entry.
-- **Closes the way a popover should**: a second click of its button, a click outside,
-  `Escape` (when the settings panel is open, `Escape` belongs to it), or choosing a
-  panel — the panel opens in the main column and the tray gets out of the way.
+- **Stays open while you are in a plugin panel.** Choosing a panel opens it in the
+  main column and *keeps the tray at hand* — switching between panels is one click
+  each, and a click inside the panel does not dismiss the tray either. It closes when
+  you leave the panel (the panel's tile/tray item toggle, or leaving to a session),
+  and explicitly by its own button, the `×` or `Escape` (while the settings panel is
+  open, `Escape` belongs to it).
 - **Collapsed sidebar (rail).** In the rail the grid is replaced by one compact
   3×3 glyph; clicking it expands the sidebar. Native panel icons stay in place.
 
@@ -293,8 +296,8 @@ light and dark themes both work.
 ```sh
 npm install          # react + react-dom, only for the tests
 npm run check        # node --check on both halves
-npm test             # 32 tests: host half + client half (real React, SSR render)
-npm run verify:browser   # 61 checks in a real browser over CDP
+npm test             # 33 tests: host half + client half (real React, SSR render)
+npm run verify:browser   # 66 checks in a real browser over CDP
 ```
 
 The unit suite covers the default-export form the loader reads, the “no Harness
@@ -318,8 +321,9 @@ under its own row, the panel not covering the whole sidebar, its height growing 
 one tray item to ten, the same ten items getting shorter at six columns instead of
 four, all four close paths, a real drag & drop from the tray into a slot, equal gaps
 between tiles at 2/3/4 columns (also on a deliberately fractional row width), equal
-vertical gaps around the grid block in both states (New Session shown and hidden),
-and the console. It prints 61 checks and writes screenshots. One of them, the workspace
+vertical gaps around the grid block in both states (New Session shown and hidden), the
+tray's life cycle while a panel is open (opened from the grid and from the tray, a
+click inside the panel, and the exit that closes the tray), and the console. It prints 66 checks and writes screenshots. One of them, the workspace
 region height, is environment-dependent: in a profile whose sidebar already carries
 many panels the region stays small, so a red line there is not a plugin failure.
 

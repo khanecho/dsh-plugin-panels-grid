@@ -641,6 +641,31 @@ test('панель из трея перетаскивается в слот се
   assert.ok(layout.pool.includes('plugins'), 'вытесненная панель ушла в трей')
 })
 
+test('выбор панели в трее не закрывает трей', () => {
+  const harness = reactHarness()
+  const bundle = loadBundle({ react: harness.react, reactDom: { createPortal: (node) => node } })
+  bundle.localStorage.setItem(STORE_KEY, JSON.stringify({
+    v: 1, cols: 1, rows: 1, cell: 34, gap: 4, showLabels: false, slots: [null], pool: [],
+  }))
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  const Grid = fake.registrations[0].component
+
+  harness.set(5, true) // trayOpen
+  harness.reset()
+  const selected = []
+  renderGrid(Grid, { panels: THREE_PANELS, pgSelect: (id) => selected.push(id) })
+
+  // Элемент трея отличается от плитки: у плитки есть `index` слота.
+  const item = findElement(harness, (props) => props.panel !== undefined
+    && props.index === undefined && typeof props.onSelect === 'function')
+  assert.ok(item, 'элемент трея не найден')
+  item.props.onSelect(item.props.panel.id)
+
+  assert.deepEqual(selected, [item.props.panel.id], 'панель выбрана')
+  assert.equal(harness.get(5), true, 'трей остался открытым: закрывает его выход из панели, а не выбор')
+})
+
 test('настройки трея пишутся в раскладку и localStorage', () => {
   const harness = reactHarness()
   const bundle = loadBundle({ react: harness.react, reactDom: { createPortal: (node) => node } })

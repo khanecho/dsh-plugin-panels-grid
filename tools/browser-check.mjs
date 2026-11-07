@@ -423,6 +423,77 @@ try {
   await pause(350)
   check('Escape закрывает трей', (await evaluate(`!document.querySelector('[data-pg-tray]')`)) === true)
 
+  console.log('\n— трей живёт, пока открыта панель плагина —')
+  const PANEL_STATE = `(() => ({
+    tray: !!document.querySelector('[data-pg-tray]'),
+    activeTile: [...document.querySelectorAll('[data-pg-tile][data-pg-active="true"]')]
+      .map((node) => node.getAttribute('data-pg-tile')),
+    activeTray: [...document.querySelectorAll('[data-pg-tray-item][data-pg-active="true"]')]
+      .map((node) => node.getAttribute('data-pg-tray-item')),
+  }))()`
+  const clickActiveTile = `(() => {
+    const tile = document.querySelector('[data-pg-tile]')
+    const id = tile ? tile.getAttribute('data-pg-tile') : null
+    tile?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
+    return id
+  })()`
+  const clickActiveTileAgain = `(() => {
+    const tile = document.querySelector('[data-pg-tile][data-pg-active="true"]')
+    const id = tile ? tile.getAttribute('data-pg-tile') : null
+    tile?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
+    return id
+  })()`
+  const clickTrayItemOnce = `(() => {
+    const item = document.querySelector('[data-pg-tray-item]')
+    const id = item ? item.getAttribute('data-pg-tray-item') : null
+    item?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
+    return id
+  })()`
+
+  // Панель, открытая из сетки: трей не должен закрываться выбором панели.
+  await evaluate(`document.querySelector('[data-pg-tray-toggle]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
+  await pause(400)
+  const openedFromGrid = await evaluate(clickActiveTile)
+  await pause(500)
+  const gridPanelState = await evaluate(PANEL_STATE)
+  check('трей остаётся открытым, пока открыта панель из сетки',
+    gridPanelState.tray === true && gridPanelState.activeTile.length === 1,
+    { opened: openedFromGrid, ...gridPanelState })
+  await evaluate(clickActiveTileAgain)
+  await pause(500)
+  const gridPanelClosed = await evaluate(PANEL_STATE)
+  check('выход из панели (плитка) закрывает трей',
+    gridPanelClosed.tray === false && gridPanelClosed.activeTile.length === 0,
+    gridPanelClosed)
+
+  // Панель, открытая из трея: трей живёт, клик внутри панели его не гасит,
+  // а выход из панели — закрывает.
+  await evaluate(`document.querySelector('[data-pg-tray-toggle]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
+  await pause(400)
+  const openedFromTray = await evaluate(clickTrayItemOnce)
+  await pause(500)
+  const trayPanelState = await evaluate(PANEL_STATE)
+  check('трей остаётся открытым, пока открыта панель из трея',
+    trayPanelState.tray === true && trayPanelState.activeTray.length === 1,
+    { opened: openedFromTray, ...trayPanelState })
+  await evaluate(`(() => {
+    const main = document.querySelector('[data-slot="main"]')
+    if (!main) return false
+    main.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, view: window }))
+    main.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
+    return true
+  })()`)
+  await pause(400)
+  const afterPanelClick = await evaluate(PANEL_STATE)
+  check('клик внутри панели не закрывает трей', afterPanelClick.tray === true, afterPanelClick)
+  await evaluate(clickTrayItemOnce)
+  await pause(500)
+  const afterPanelExit = await evaluate(PANEL_STATE)
+  check('выход из панели (трей) закрывает трей',
+    afterPanelExit.tray === false && afterPanelExit.activeTray.length === 0
+      && afterPanelExit.activeTile.length === 0,
+    afterPanelExit)
+
   console.log('\n— edit-режим, resize, drag & drop —')
   await evaluate(`document.querySelector('[aria-label="Edit layout"], [aria-label="Редактировать раскладку"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
   await pause(400)

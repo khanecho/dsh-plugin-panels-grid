@@ -34,6 +34,19 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Changed
 
+- **The tray now lives as long as the panel it opened.** Choosing a panel from the
+  tray used to dismiss the tray at once, which made switching between panels a
+  two-click dance. Now the panel opens in the main column and the tray stays open
+  over the sidebar; while a plugin panel is active, a click inside that panel does
+  not dismiss the tray either. The tray closes when you **leave the panel** — the
+  tile or tray item toggle that returns to the conversation, another panel being
+  closed, or leaving to a session (`activePanelId` goes from an id to `null`);
+  explicitly it still closes on its own button, the `×`, and `Escape`. A build
+  without `ctx.layout.panelInfo`/`usePanelInfo` keeps the old “select and close”
+  behaviour via the missing transition source: the tray then stays until dismissed.
+  The live check walks both paths (panel opened from the grid and from the tray,
+  outside click inside the panel, and the exit that closes the tray).
+
 - **Symmetric vertical rhythm around the grid.** Above the row the shell puts a 4px
   header margin and, when it is not hidden, the 38px New Session button with a 12px
   margin; below it puts an 8px margin and the Tasks pill with its own 5px inset; the
@@ -136,7 +149,7 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Notes
 
-- Verified live against DeepSeek Harness 0.2.1-rc.2: **32 unit tests** and **61 live
+- Verified live against DeepSeek Harness 0.2.1-rc.2: **33 unit tests** and **66 live
   checks** in headless chromium over CDP. The tray checks cover the button badge, the
   fixed panel staying inside the sidebar bounds and under its own row, the panel not
   covering the whole sidebar, the height growing from one tray item to ten, the same
