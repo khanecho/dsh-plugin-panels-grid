@@ -86,6 +86,20 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Fixed
 
+- **Even gaps between tiles.** `repeat(N, minmax(0,1fr))` turns into fractional
+  tracks as soon as the grid width is not a multiple of the columns (a sidebar
+  resized to 297.4px gives 54.25px tracks), and Chromium then snaps every tile's
+  border box to the device pixel grid on its own: the painted gaps alternate
+  4px / 5px, which at dpr 1 reads as “the gap between the middle columns is
+  bigger”. Both grids (the panel grid and the tray grid) now measure themselves
+  through a `ResizeObserver` and set **integer track widths** (`repeat(N, 54px)`),
+  so all tiles share one fractional base and round identically at any dpr. The
+  leftover 0..N−1 px stays inside the grid element on the right, so the sidebar's
+  10px outer insets do not move and the utility buttons keep their right edge.
+  `npm run verify:browser` now asserts equal gaps at 2, 3 and 4 columns, and
+  repeats it with the row deliberately 0.4px too wide — the case that produced
+  fractional tracks before.
+
 - The grid row no longer disappears when a foreign panel plugin hides its own
   row. `hidden-agent` hides its sidebar row with
   `html[data-ha-companions="0"] button:has([data-hidden-agent-glyph])` while it
@@ -106,14 +120,16 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Notes
 
-- Verified live against DeepSeek Harness 0.2.1-rc.2: **31 unit tests** and **51 live
+- Verified live against DeepSeek Harness 0.2.1-rc.2: **32 unit tests** and **59 live
   checks** in headless chromium over CDP. The tray checks cover the button badge, the
   fixed panel staying inside the sidebar bounds and under its own row, the panel not
   covering the whole sidebar, the height growing from one tray item to ten, the same
   ten items getting shorter at six columns instead of four, all four close paths,
   dragging from the tray in edit mode, and `Escape` ordering against the settings
   panel. The reported case is reproduced live: squeeze the grid to a single slot and
-  watch every other panel end up in the tray.
+  watch every other panel end up in the tray. Since the gap fix, the run also
+  measures tile gaps at 2, 3 and 4 columns and repeats it on a deliberately
+  fractional row width, so a fractional-track regression fails the live check.
 - The panel is opaque on purpose: `--dsw-alias-bg-overlay` is 95% alpha, and sidebar
   text bleeding through a floating panel reads as a bug, so the tray paints
   `--dsw-alias-bg-layer-1` instead.

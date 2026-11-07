@@ -65,8 +65,11 @@ back. Measured in a live browser: the workspace region grew from 186px to 262px.
 - **The grid uses the full sidebar width.** The shell's panel row comes with 12px of
   navigation margin on each side; the grid root pulls that back (`margin: 0 -12px;
   width: calc(100% + 24px)`), so the block sits 10px from both sidebar edges instead
-  of 22px and the tiles are ~10% wider. The three utility buttons — edit, settings,
-  tray — are 26×26 with 16px glyphs.
+  of 22px and the tiles are ~10% wider. Column widths are **whole pixels** — the
+  grid measures itself and sets `repeat(N, 112px)` — because `1fr` tracks on a
+  fractional sidebar width are fractional too, and the browser then snaps each tile
+  edge on its own: the gaps come out 4px / 5px and read as uneven. The three utility
+  buttons — edit, settings, tray — are 26×26 with 16px glyphs.
 - **The tray has its own grid.** 4 columns by default, its own row height and gap,
   and `trayRows` as the visible-row cap — beyond it the grid scrolls inside the
   panel. All four numbers live in the **Tray** category of the settings panel and
@@ -284,8 +287,8 @@ light and dark themes both work.
 ```sh
 npm install          # react + react-dom, only for the tests
 npm run check        # node --check on both halves
-npm test             # 31 tests: host half + client half (real React, SSR render)
-npm run verify:browser   # 53 checks in a real browser over CDP
+npm test             # 32 tests: host half + client half (real React, SSR render)
+npm run verify:browser   # 59 checks in a real browser over CDP
 ```
 
 The unit suite covers the default-export form the loader reads, the “no Harness
@@ -307,8 +310,9 @@ settings dialog including both directions of the “New Session” switch, and t
 tray story: the badge count, the fixed panel staying inside the sidebar's bounds and
 under its own row, the panel not covering the whole sidebar, its height growing from
 one tray item to ten, the same ten items getting shorter at six columns instead of
-four, all four close paths, a real drag & drop from the tray into a slot, and the
-console. It prints 53 checks and writes screenshots. One of them, the workspace
+four, all four close paths, a real drag & drop from the tray into a slot, equal gaps
+between tiles at 2/3/4 columns (also on a deliberately fractional row width), and the
+console. It prints 59 checks and writes screenshots. One of them, the workspace
 region height, is environment-dependent: in a profile whose sidebar already carries
 many panels the region stays small, so a red line there is not a plugin failure.
 

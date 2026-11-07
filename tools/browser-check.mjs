@@ -175,6 +175,35 @@ const STATE = `(() => {
   }
 })()`
 
+/** Замер зазоров между плитками: все горизонтальные зазоры обязаны совпадать. */
+const GAP_STATE = `(() => {
+  const grid = document.querySelector('[data-pg-root="grid"] .pg-grid')
+  if (!grid) return { present: false }
+  const boxes = [...grid.children].map((node) => node.getBoundingClientRect())
+  const rows = new Map()
+  for (const box of boxes) {
+    const key = Math.round(box.top)
+    if (!rows.has(key)) rows.set(key, [])
+    rows.get(key).push(box)
+  }
+  const gaps = []
+  for (const row of rows.values()) {
+    row.sort((a, b) => a.left - b.left)
+    for (let i = 1; i < row.length; i += 1) gaps.push(+(row[i].left - row[i - 1].right).toFixed(3))
+  }
+  const tracks = getComputedStyle(grid).gridTemplateColumns.split(' ').filter((part) => part.length > 0)
+  return {
+    present: true,
+    columns: tracks.length,
+    tracks,
+    fractional: tracks.some((value) => !Number.isInteger(parseFloat(value))),
+    gaps,
+    min: gaps.length === 0 ? null : Math.min(...gaps),
+    max: gaps.length === 0 ? null : Math.max(...gaps),
+    children: boxes.length,
+  }
+})()`
+
 /** Снять состояние открытой панели трея. */
 const TRAY_STATE = `(() => {
   const tray = document.querySelector('[data-pg-tray]')
@@ -200,6 +229,10 @@ const TRAY_STATE = `(() => {
     ids: [...tray.querySelectorAll('[data-pg-tray-item]')].map((node) => node.getAttribute('data-pg-tray-item')),
     draggable: [...tray.querySelectorAll('[data-pg-tray-item]')].filter((node) => node.getAttribute('draggable') === 'true').length,
     cols: gridColumns === '' ? 0 : gridColumns.split(' ').filter((part) => part.length > 0).length,
+    fractionalTracks: gridColumns === ''
+      ? null
+      : gridColumns.split(' ').filter((part) => part.length > 0)
+        .some((value) => !Number.isInteger(parseFloat(value))),
     gridHeight: grid ? Math.round(grid.getBoundingClientRect().height) : null,
     title: tray.querySelector('.pg-tray-title')?.textContent ?? null,
     anchorBottom: row ? Math.round(row.getBoundingClientRect().bottom) : null,
@@ -264,6 +297,61 @@ try {
   check('компактная сетка ниже штатного списка', wide.rowHeight < nativeHeight,
     { row: wide.rowHeight, native: nativeHeight })
   check('у списка workspace\'ов появилось место', wide.regionHeight >= 200, wide.regionHeight)
+
+  console.log('\n— зазоры между плитками одинаковые —')
+  /** Поставить число колонок через панель настроек и прочитать зазоры. */
+  const withColumns = async (value) => {
+    await evaluate(`document.querySelector('[aria-label="Grid settings"], [aria-label="Настройки сетки"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
+    await pause(350)
+    const applied = await evaluate(`(() => {
+      const modal = document.querySelector('.pg-modal')
+      const input = modal ? modal.querySelector('.pg-input') : null
+      if (!input) return false
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+      setter.call(input, '${value}')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      return true
+    })()`)
+    await pause(350)
+    await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+    await pause(350)
+    return { applied, state: await evaluate(GAP_STATE) }
+  }
+  for (const value of [2, 3, 4]) {
+    const result = await withColumns(value)
+    check(`${value} колонки: зазоры одинаковые, траки целые`,
+      result.applied === true && result.state.present === true
+        && result.state.columns === value
+        && result.state.fractional === false
+        && Math.abs(result.state.max - result.state.min) < 0.001,
+      result.state)
+  }
+  const restoredColumns = await withColumns(2)
+  check('зазоры: раскладка возвращена к двум колонкам',
+    restoredColumns.state.present === true && restoredColumns.state.columns === 2,
+    restoredColumns.state)
+
+  // Главная причина «неровных» зазоров — дробная ширина контейнера: при
+  // `minmax(0,1fr)` траки становятся дробными (113.2px), и Chromium щёлкает
+  // границы плиток по-разному. Ширина строки здесь намеренно дробная.
+  await evaluate(`(() => {
+    const root = document.querySelector('[data-pg-root="grid"]')
+    root.style.width = 'calc(100% + 24.4px)'
+    return true
+  })()`)
+  await pause(450)
+  const fractionalBox = await evaluate(GAP_STATE)
+  await evaluate(`(() => {
+    const root = document.querySelector('[data-pg-root="grid"]')
+    root.style.width = ''
+    return true
+  })()`)
+  await pause(350)
+  await shot('gaps.png')
+  check('дробная ширина контейнера: траки всё равно целые',
+    fractionalBox.present === true && fractionalBox.fractional === false
+      && Math.abs(fractionalBox.max - fractionalBox.min) < 0.001,
+    fractionalBox)
 
   console.log('\n— трей: кнопка и панель поверх сайдбара —')
   // Штатная ёмкость 2×5 = 10 слотов; всё, что сверх, должно уехать в трей.
@@ -430,9 +518,10 @@ try {
   check('в трее все не поместившиеся панели',
     trayBig.open === true && trayBig.items === narrow.trayCount && trayBig.ids.length === trayBig.items,
     { items: trayBig.items, count: narrow.trayCount, ids: trayBig.ids })
-  check('свой grid трея: 4 колонки, ряды по содержимому',
-    trayBig.cols === 4 && trayBig.gridHeight === 3 * 30 + 2 * 4,
-    { cols: trayBig.cols, gridHeight: trayBig.gridHeight })
+  check('свой grid трея: 4 колонки целыми траками, ряды по содержимому',
+    trayBig.cols === 4 && trayBig.fractionalTracks === false
+      && trayBig.gridHeight === 3 * 30 + 2 * 4,
+    { cols: trayBig.cols, fractional: trayBig.fractionalTracks, gridHeight: trayBig.gridHeight })
   check('высота трея выросла вслед за наполненностью',
     traySmall.open === true && trayBig.height > traySmall.height,
     { small: traySmall.height, big: trayBig.height })
