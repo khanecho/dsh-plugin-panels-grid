@@ -351,7 +351,16 @@ try {
       glowRadius: glow.borderRadius,
       pad: parseFloat(style.getPropertyValue('--pg-glow-pad') || '0'),
       strength: style.getPropertyValue('--pg-glow-strength').trim(),
-      filter: glow.filter,
+      fill: glow.backgroundColor,
+      fillAlpha: (() => {
+        const text = glow.backgroundColor
+        const slash = text.lastIndexOf('/')
+        if (slash !== -1) return Number(text.slice(slash + 1).replace(')', '').trim())
+        const legacy = text.match(/rgba?\(([^)]*)\)/)
+        if (legacy === null) return null
+        const parts = legacy[1].split(',').map((part) => Number(part))
+        return parts.length === 4 ? parts[3] : 1
+      })(),
       rootWidth: Math.round(rect.width),
       rootHeight: Math.round(rect.height),
       rowWidth: Math.round(row.getBoundingClientRect().width),
@@ -378,6 +387,7 @@ try {
       && hovered.glowTop === -hovered.pad
       && hovered.glowRadius !== '0px'
       && hovered.strength === '1'
+      && Math.abs(hovered.fillAlpha - 0.15) < 0.02
       && hovered.rootWidth > hovered.rowWidth,
     hovered)
   check('без наведения свечение погашено', unhovered.glowOpacity < 0.1, unhovered)
@@ -728,28 +738,35 @@ try {
       && glowTuned.glowHeight === glowTuned.rootHeight + 8
       && glowTuned.glowTop === -4
       && glowTuned.strength === '0.6'
-      && glowTuned.filter === 'brightness(1)',
+      && Math.abs(glowTuned.fillAlpha - 0.09) < 0.02,
     glowTuned)
   check('охват и яркость сохранены в раскладке',
     typeof insetStored === 'string' && insetStored.includes('"glowPad":4')
       && insetStored.includes('"glowStrength":60'), insetStored)
 
-  // Больше 100% прозрачностью не поднять — включается filter: brightness.
-  await evaluate(`document.querySelector('[aria-label="Grid settings"], [aria-label="Настройки сетки"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
-  await pause(350)
-  await evaluate(`(() => {
-    const input = [...document.querySelectorAll('.pg-modal .pg-input')][7]
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
-    setter.call(input, '150')
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    return true
-  })()`)
-  await pause(450)
-  const glowBright = await evaluate(HOVER_STATE)
-  check('яркость выше 100% усиливает цвет свечения (filter: brightness)',
-    glowBright.strength === '1.5' && glowBright.filter === 'brightness(1.5)',
+  // Яркость — альфа заливки: 100% как в теме, 400% вчетверо плотнее.
+  const setGlowStrength = async (value) => {
+    await evaluate(`document.querySelector('[aria-label="Grid settings"], [aria-label="Настройки сетки"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
+    await pause(350)
+    await evaluate(`(() => {
+      const input = [...document.querySelectorAll('.pg-modal .pg-input')][7]
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+      setter.call(input, '${value}')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      return true
+    })()`)
+    await pause(450)
+    return evaluate(HOVER_STATE)
+  }
+  const glowBright = await setGlowStrength(400)
+  check('яркость 400% даёт вчетверо плотную заливку (заметно светлее потолка темы)',
+    glowBright.strength === '4' && Math.abs(glowBright.fillAlpha - 0.6) < 0.03,
     glowBright)
+  const glowMid = await setGlowStrength(150)
+  check('яркость 150% — полторы альфы токена',
+    glowMid.strength === '1.5' && Math.abs(glowMid.fillAlpha - 0.225) < 0.03,
+    glowMid)
 
   // Своя сетка трея настраивается: 6 колонок кладут те же 10 панелей в 2 ряда,
   // и панель снова становится ниже — высота следует за наполненностью.

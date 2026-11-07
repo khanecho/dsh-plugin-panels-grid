@@ -363,7 +363,10 @@ test('CSS трея: fixed-панель поверх сайдбара без за
 test('CSS красит только alias-токенами хоста (светлая и тёмная темы)', () => {
   const { registration } = setup()
   const css = createdStyles[createdStyles.length - 1].textContent
+  // `rgb(from var(--token) …)` — не литерал, а relative color syntax поверх токена:
+  // так масштабируется альфа свечения (токен полупрозрачный), не заводя свой цвет.
   const literals = [...new Set(css.match(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|\b(?:white|black|red|blue|green|gray|grey)\b(?!-)/g) ?? [])]
+    .filter((literal) => !literal.startsWith('rgb(from '))
   assert.deepEqual(literals.sort(), ['#000', '#00000059'],
     'литеральные цвета допустимы только для скрима и тени')
   const tokens = css.match(/var\(--[a-z0-9-]+/g) ?? []

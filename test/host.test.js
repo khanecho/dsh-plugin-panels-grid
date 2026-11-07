@@ -143,7 +143,7 @@ test('readDefaults зажимает диапазоны и понимает volat
     compact: volatile(false), trayCols: 99, trayRows: 0, trayCell: volatile(5), trayGap: 99,
   }), {
     cols: 8, rows: 1, cell: 22, gap: 12, insetTop: 32, insetBottom: 0,
-    glowPad: 16, glowStrength: 200,
+    glowPad: 16, glowStrength: 400,
     showLabels: true, compact: false, hideNewSession: true,
     trayCols: 6, trayRows: 1, trayCell: 22, trayGap: 12,
   })
