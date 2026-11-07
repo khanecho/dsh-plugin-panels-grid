@@ -21,6 +21,13 @@ All notable changes to this plugin are documented here. The format follows
   route, and the `panelsGrid` namespace. The browser loader id and the
   `cordis.patch.yml` `name:` did change — they must equal the package name or
   the plugin silently fails to load.
+- **GitHub side finished the same day**: the repository `khanecho/dsh-panels-grid`
+  was renamed to `khanecho/dsh-plugin-panels-grid`, `origin` moved to the new
+  SSH URL, and the rename commit was pushed. The old URL keeps resolving through
+  GitHub's redirect, but nothing here depends on it. Two facts worth knowing
+  before pointing a `github:` spec at it: the repository is **private**, so the
+  spec needs a machine that already has access; and it carries **no tags** — the
+  publish reset dropped the old ones, so tag pinning has nothing to pin yet.
 
 - Clicking the tile of the panel that is already open now **returns to the
   conversation** instead of doing nothing. The grid reads the live

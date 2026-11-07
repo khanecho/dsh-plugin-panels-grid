@@ -73,6 +73,10 @@ address, or a local directory path:
 github:khanecho/dsh-plugin-panels-grid
 ```
 
+The repository is **private**: this spec works only on a machine that already has
+access to it (your SSH key or `gh` login). Without that access the clone fails —
+use the local-development route below instead.
+
 <img src="docs/add-plugin.png" alt="The Add plugin dialog: a package name or address field with an Install button" width="520">
 
 Then **reload the page** (F5): the browser half is served from the live loader
@@ -83,8 +87,9 @@ row, so a page reload is what picks it up.
 ```sh
 dsh plugin --profile web add github:khanecho/dsh-plugin-panels-grid
 
-# pinned to a tag
-dsh plugin --profile web add github:khanecho/dsh-plugin-panels-grid#v0.1.0
+# pinned to a tag: `#<tag>`. No tags exist yet — the publish reset dropped the old
+# ones, and the current line is rebuilt from `Initial commit` onward
+dsh plugin --profile web add github:khanecho/dsh-plugin-panels-grid#<tag>
 ```
 
 The wrapper script that ships with a DSH checkout does the same:

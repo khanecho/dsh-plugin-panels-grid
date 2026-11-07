@@ -76,6 +76,10 @@ Insights и всё, что поставит пользователь. Строк
 github:khanecho/dsh-plugin-panels-grid
 ```
 
+Репозиторий **приватный**: эта спека работает только с машины, у которой уже есть
+доступ к нему (свой ssh-ключ или логин `gh`). Без доступа клонирование упадёт —
+тогда берите маршрут «локальная разработка» ниже.
+
 <img src="docs/add-plugin.png" alt="Диалог Add plugin: поле имени пакета или адреса и кнопка Install" width="520">
 
 Затем **перезагрузите страницу** (F5): браузерная половина отдаётся по живой строке
@@ -86,8 +90,9 @@ github:khanecho/dsh-plugin-panels-grid
 ```sh
 dsh plugin --profile web add github:khanecho/dsh-plugin-panels-grid
 
-# с фиксацией на теге
-dsh plugin --profile web add github:khanecho/dsh-plugin-panels-grid#v0.1.0
+# с фиксацией на теге: `#<tag>`. Тегов пока нет — сброс истории к публикации снял
+# старые, а нынешняя линия начинается с `Initial commit`
+dsh plugin --profile web add github:khanecho/dsh-plugin-panels-grid#<tag>
 ```
 
 Обёртка из DSH-чекаута делает то же самое:
