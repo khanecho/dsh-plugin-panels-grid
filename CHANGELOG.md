@@ -10,8 +10,9 @@ All notable changes to this plugin are documented here. The format follows
 
 - **Configurable spacing above and below the grid block.** The settings panel grew a
   **Spacing** section with two numbers, *Above the grid (px)* and *Below the grid
-  (px)* — both 0..32, default 5/5, persisted like every other layout field and
-  settable as fresh defaults (`insetTop`, `insetBottom`) in the composition entry.
+  (px)* — both 0..32, default 5/5, plus the two hover-glow numbers below them,
+  persisted like every other layout field and settable as fresh defaults
+  (`insetTop`, `insetBottom`, `glowPad`, `glowStrength`) in the composition entry.
   The upper one is measured against the nearest visible edge above the block (the
   header's content, or the New Session button), the lower one becomes the real gap to
   the Tasks row, so equal numbers keep the block centred. Verified live: 18/22 in the
@@ -124,6 +125,15 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Fixed
 
+- **The hover glow has a reach and a brightness setting.** `glowPad` (0..16, default
+  6) makes the glow extend that many pixels past the block on **all four sides** —
+  `inset: calc(-1 * var(--pg-glow-pad))` on the root's `::before` — and
+  `glowStrength` (0..100, default 100) scales the glow's opacity, i.e. how bright it
+  reads against the sidebar. Both live in the **Spacing** section of the settings
+  panel, persist like the rest of the layout and work as fresh-layout defaults in the
+  composition entry. The live check asserts the glow box is `block + 2 × reach` and
+  that changing the numbers to 4px/50% moves it exactly by 4px with opacity 0.5.
+
 - **The hover glow follows the grid block now.** The shell paints the row's
   `:hover` (and `panelActive`) background on the row button's box — and that box is
   no longer the block: the grid pulls 4px out of it on both sides and is lifted
@@ -168,7 +178,7 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Notes
 
-- Verified live against DeepSeek Harness 0.2.1-rc.2: **34 unit tests** and **70 live
+- Verified live against DeepSeek Harness 0.2.1-rc.2: **34 unit tests** and **72 live
   checks** in headless chromium over CDP. The tray checks cover the button badge, the
   fixed panel staying inside the sidebar bounds and under its own row, the panel not
   covering the whole sidebar, the height growing from one tray item to ten, the same

@@ -70,9 +70,11 @@ back. Measured in a live browser: the workspace region grew from 186px to 262px.
   fractional sidebar width are fractional too, and the browser then snaps each tile
   edge on its own: the gaps come out 4px / 5px and read as uneven. The three utility
   buttons — edit, settings, tray — are 26×26 with 16px glyphs. The hover glow is
-  painted on the block itself (`::before` with `inset: 0`, the shell's radius and
+  painted on the block itself (`::before` with the shell's radius and
   `--dsw-alias-interactive-bg-hover`; the row's own hover background is suppressed),
-  so hovering covers the whole block instead of the smaller shell row. Vertically the same
+  so hovering covers the whole block plus its **reach** — `glowPad` (0..16, default 6)
+  extends it on all four sides, `glowStrength` (0..100, default 100) sets its
+  brightness; both sit under *Spacing* in the settings panel. Vertically the same
   row is pulled into a symmetric block: the root eats the row's 7px vertical padding
   and two structural rules drop the neighbours' extra margins in grid mode, leaving
   **4px above and 5px below** with New Session shown — and 5px/5px with it hidden,
@@ -193,6 +195,8 @@ profile's `cordis.patch.yml`:
     gap: 4        # gap in px (0..12)
     insetTop: 5   # space above the grid block in px (0..32)
     insetBottom: 5  # space below the grid block in px (0..32)
+    glowPad: 6      # hover glow reach, px on every side (0..16)
+    glowStrength: 100  # hover glow brightness in % (0..100)
     showLabels: false
     compact: true           # hide trailing empty rows outside edit mode
     hideNewSession: false   # start a fresh layout with the native New Session button hidden
@@ -214,7 +218,7 @@ the layout, and this entry only carries the defaults for a fresh one.
 
 The user's own arrangement lives in the browser: `localStorage` key
 `dsh-panels-grid.v1` (`cols`, `rows`, `cell`, `gap`, `insetTop`, `insetBottom`,
-`showLabels`, `compact`,
+`glowPad`, `glowStrength`, `showLabels`, `compact`,
 `hideNewSession`, `trayCols`, `trayRows`, `trayCell`, `trayGap`, `slots`, `pool`).
 It is per-browser UI state, not host configuration. The key did not change with the
 tray, so a layout stored by an earlier version is picked up as is: the tray fields
@@ -306,7 +310,7 @@ light and dark themes both work.
 npm install          # react + react-dom, only for the tests
 npm run check        # node --check on both halves
 npm test             # 34 tests: host half + client half (real React, SSR render)
-npm run verify:browser   # 70 checks in a real browser over CDP
+npm run verify:browser   # 72 checks in a real browser over CDP
 ```
 
 The unit suite covers the default-export form the loader reads, the “no Harness
@@ -334,7 +338,8 @@ vertical gaps around the grid block in both states (New Session shown and hidden
 tray's life cycle while a panel is open (opened from the grid and from the tray, a
 click inside the panel, and the exit that closes the tray), the two spacing numbers
 becoming real gaps (18/22 in the dialog → 18px/22px around the block), the hover glow
-box matching the block box, and the console. It prints 70 checks and writes screenshots. One of them, the workspace
+box matching the block plus its reach (and the reach/brightness numbers applying), and
+the console. It prints 72 checks and writes screenshots. One of them, the workspace
 region height, is environment-dependent: in a profile whose sidebar already carries
 many panels the region stays small, so a red line there is not a plugin failure.
 

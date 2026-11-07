@@ -734,12 +734,14 @@ test('панель настроек рендерит размеры, разме�
   assert.match(html, /role="dialog"/)
   assert.match(html, /Panels grid/)
   assert.match(html, /Columns/)
-  assert.equal((html.match(/class="pg-input"/g) ?? []).length, 10,
-    'колонки, ряды, высота, зазор плюс два отступа и четыре настройки сетки трея')
+  assert.equal((html.match(/class="pg-input"/g) ?? []).length, 12,
+    'колонки, ряды, высота, зазор плюс два отступа, охват и яркость свечения и четыре настройки сетки трея')
   assert.equal((html.match(/role="switch"/g) ?? []).length, 3,
     'подписи, пустые ряды и New Session')
   assert.match(html, /Above the grid \(px\)/, 'у отступов своя категория настроек')
   assert.match(html, /Below the grid \(px\)/)
+  assert.match(html, /Hover glow reach \(px\)/, 'охват свечения настраивается')
+  assert.match(html, /Hover glow brightness \(%\)/, 'яркость свечения настраивается')
   assert.match(html, /Tray columns/, 'у трея своя категория настроек')
   assert.match(html, /Tray max rows/)
   assert.match(html, /Tray row height \(px\)/)

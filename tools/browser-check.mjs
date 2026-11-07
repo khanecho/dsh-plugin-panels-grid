@@ -341,17 +341,20 @@ try {
     const row = root.closest('button')
     const rect = root.getBoundingClientRect()
     const glow = getComputedStyle(root, '::before')
-    const rowRect = row.getBoundingClientRect()
+    const style = getComputedStyle(root)
     return {
       rowBackground: getComputedStyle(row).backgroundColor,
       glowOpacity: Number(glow.opacity),
       glowWidth: Math.round(parseFloat(glow.width)),
       glowHeight: Math.round(parseFloat(glow.height)),
+      glowTop: Math.round(parseFloat(glow.top)),
       glowRadius: glow.borderRadius,
+      pad: parseFloat(style.getPropertyValue('--pg-glow-pad') || '0'),
+      strength: style.getPropertyValue('--pg-glow-strength').trim(),
       rootWidth: Math.round(rect.width),
       rootHeight: Math.round(rect.height),
-      rowWidth: Math.round(rowRect.width),
-      rowHeight: Math.round(rowRect.height),
+      rowWidth: Math.round(row.getBoundingClientRect().width),
+      rowHeight: Math.round(row.getBoundingClientRect().height),
     }
   })()`
   await evaluate(`(() => {
@@ -367,12 +370,14 @@ try {
   await evaluate(`document.getElementById('pg-hover-probe')?.remove()`)
   await pause(300)
   const unhovered = await evaluate(HOVER_STATE)
-  check('свечение наведения накрывает весь блок, а не коробку строки',
+  check('свечение наведения: охват = блок + reach со всех сторон, а не коробка строки',
     hovered.rowBackground === 'rgba(0, 0, 0, 0)'
-      && hovered.glowWidth === hovered.rootWidth
-      && hovered.glowHeight === hovered.rootHeight
+      && hovered.glowWidth === hovered.rootWidth + 2 * hovered.pad
+      && hovered.glowHeight === hovered.rootHeight + 2 * hovered.pad
+      && hovered.glowTop === -hovered.pad
       && hovered.glowRadius !== '0px'
-      && (hovered.rootWidth > hovered.rowWidth || hovered.rootHeight > hovered.rowHeight),
+      && hovered.strength === '1'
+      && hovered.rootWidth > hovered.rowWidth,
     hovered)
   check('без наведения свечение погашено', unhovered.glowOpacity < 0.1, unhovered)
 
@@ -610,7 +615,7 @@ try {
   })()`)
   await shot('settings.png')
   check('панель настроек открылась', dialog.open === true)
-  check('десять числовых настроек', dialog.inputs === 10, dialog.inputs)
+  check('двенадцать числовых настроек', dialog.inputs === 12, dialog.inputs)
   check('три переключателя', dialog.switches === 3, dialog.switches)
   check('размещение по каждой панели', dialog.selects === wide.panels,
     { selects: dialog.selects, panels: wide.panels })
@@ -694,8 +699,8 @@ try {
     const inputs = modal ? [...modal.querySelectorAll('.pg-input')] : []
     if (inputs.length < 10) return { ok: false, count: inputs.length }
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
-    const values = ['18', '22']
-    for (let i = 0; i < 2; i += 1) {
+    const values = ['18', '22', '4', '50']
+    for (let i = 0; i < 4; i += 1) {
       setter.call(inputs[4 + i], values[i])
       inputs[4 + i].dispatchEvent(new Event('input', { bubbles: true }))
     }
@@ -714,6 +719,19 @@ try {
     typeof insetStored === 'string' && insetStored.includes('"insetTop":18')
       && insetStored.includes('"insetBottom":22'), insetStored)
 
+  // Охват и яркость свечения — тоже числа в настройках.
+  const glowTuned = await evaluate(HOVER_STATE)
+  check('охват и яркость свечения применяются: reach 4px, яркость 50%',
+    glowTuned.pad === 4
+      && glowTuned.glowWidth === glowTuned.rootWidth + 8
+      && glowTuned.glowHeight === glowTuned.rootHeight + 8
+      && glowTuned.glowTop === -4
+      && glowTuned.strength === '0.5',
+    glowTuned)
+  check('охват и яркость сохранены в раскладке',
+    typeof insetStored === 'string' && insetStored.includes('"glowPad":4')
+      && insetStored.includes('"glowStrength":50'), insetStored)
+
   // Своя сетка трея настраивается: 6 колонок кладут те же 10 панелей в 2 ряда,
   // и панель снова становится ниже — высота следует за наполненностью.
   await evaluate(`document.querySelector('[aria-label="Grid settings"], [aria-label="Настройки сетки"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
@@ -723,8 +741,8 @@ try {
     const inputs = modal ? [...modal.querySelectorAll('.pg-input')] : []
     if (inputs.length < 8) return { ok: false }
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
-    setter.call(inputs[6], '6')
-    inputs[6].dispatchEvent(new Event('input', { bubbles: true }))
+    setter.call(inputs[8], '6')
+    inputs[8].dispatchEvent(new Event('input', { bubbles: true }))
     return { ok: true }
   })()`)
   await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
