@@ -330,6 +330,52 @@ try {
     wide.controlBoxes.length === 3 && wide.controlBoxes.every((box) => box.glyphWidth >= 14),
     wide.controlBoxes.map((box) => ({ label: box.label, glyphWidth: box.glyphWidth })))
 
+  console.log('\n— подсветка наведения —')
+  // Раньше свечение рисовалось на коробке строки-кнопки: она уже блока (сетка вышла
+  // в её поля и поднята вверх через --pg-lift), поэтому подсветка «уезжала» вниз и
+  // обрезалась по краям плиток. Штатный фон строки теперь погашен, а свечение —
+  // псевдоэлемент корня по inset:0. `:hover` синтетикой не поставить, поэтому
+  // коробку меряем с временно включённой прозрачностью (та же геометрия).
+  const HOVER_STATE = `(() => {
+    const root = document.querySelector('[data-pg-root="grid"]')
+    const row = root.closest('button')
+    const rect = root.getBoundingClientRect()
+    const glow = getComputedStyle(root, '::before')
+    const rowRect = row.getBoundingClientRect()
+    return {
+      rowBackground: getComputedStyle(row).backgroundColor,
+      glowOpacity: Number(glow.opacity),
+      glowWidth: Math.round(parseFloat(glow.width)),
+      glowHeight: Math.round(parseFloat(glow.height)),
+      glowRadius: glow.borderRadius,
+      rootWidth: Math.round(rect.width),
+      rootHeight: Math.round(rect.height),
+      rowWidth: Math.round(rowRect.width),
+      rowHeight: Math.round(rowRect.height),
+    }
+  })()`
+  await evaluate(`(() => {
+    const probe = document.createElement('style')
+    probe.id = 'pg-hover-probe'
+    probe.textContent = '.pg-root::before{opacity:1 !important}'
+    document.head.appendChild(probe)
+    return true
+  })()`)
+  await pause(300)
+  await shot('hover.png')
+  const hovered = await evaluate(HOVER_STATE)
+  await evaluate(`document.getElementById('pg-hover-probe')?.remove()`)
+  await pause(300)
+  const unhovered = await evaluate(HOVER_STATE)
+  check('свечение наведения накрывает весь блок, а не коробку строки',
+    hovered.rowBackground === 'rgba(0, 0, 0, 0)'
+      && hovered.glowWidth === hovered.rootWidth
+      && hovered.glowHeight === hovered.rootHeight
+      && hovered.glowRadius !== '0px'
+      && (hovered.rootWidth > hovered.rowWidth || hovered.rootHeight > hovered.rowHeight),
+    hovered)
+  check('без наведения свечение погашено', unhovered.glowOpacity < 0.1, unhovered)
+
   console.log('\n— освобождённая вертикаль —')
   // Штатная вертикаль: по 36px на строку + зазор 4px у каждой скрытой.
   const nativeHeight = (wide.navChildren - 1) * 40

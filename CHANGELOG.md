@@ -124,6 +124,16 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Fixed
 
+- **The hover glow follows the grid block now.** The shell paints the row's
+  `:hover` (and `panelActive`) background on the row button's box — and that box is
+  no longer the block: the grid pulls 4px out of it on both sides and is lifted
+  above it by `--pg-lift`, so the glow sat inset, clipped against the tiles and
+  hanging low. The row's own background is suppressed in grid mode and the glow is
+  painted as a `::before` of the grid root (`inset: 0`, the shell's
+  `--dsw-radius-md` and `--dsw-alias-interactive-bg-hover`), so it covers the whole
+  block — left, right and up — and the live check asserts the glow box equals the
+  block box while staying larger than the old row box.
+
 - **Even gaps between tiles.** `repeat(N, minmax(0,1fr))` turns into fractional
   tracks as soon as the grid width is not a multiple of the columns (a sidebar
   resized to 297.4px gives 54.25px tracks), and Chromium then snaps every tile's
@@ -158,7 +168,7 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Notes
 
-- Verified live against DeepSeek Harness 0.2.1-rc.2: **34 unit tests** and **68 live
+- Verified live against DeepSeek Harness 0.2.1-rc.2: **34 unit tests** and **70 live
   checks** in headless chromium over CDP. The tray checks cover the button badge, the
   fixed panel staying inside the sidebar bounds and under its own row, the panel not
   covering the whole sidebar, the height growing from one tray item to ten, the same
