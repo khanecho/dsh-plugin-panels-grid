@@ -171,6 +171,39 @@ const STATE = `(() => {
       }
     }),
     rowText: (row ? row.innerText : '').trim(),
+    // Вертикальный воздух вокруг блока сетки: сосед сверху (шапка или кнопка
+    // New Session) и пилюля Tasks снизу. Оба зазора обязаны быть одинаковыми.
+    vertical: (() => {
+      // Нижняя видимая граница блока: у сплошной плашки — своя, у прозрачной —
+      // самый нижний видимый потомок (пустой padding шапки тоже «воздух»).
+      const visibleBottom = (node, depth = 0) => {
+        const rect = node.getBoundingClientRect()
+        if (!(rect.height > 0) && !(rect.width > 0)) return null
+        const style = getComputedStyle(node)
+        const solid = style.backgroundColor !== 'rgba(0, 0, 0, 0)'
+          || parseFloat(style.borderBottomWidth) > 0
+        if (solid || depth > 4 || node.children.length === 0) return rect.bottom
+        let bottom = null
+        for (const child of node.children) {
+          const childBottom = visibleBottom(child, depth + 1)
+          if (childBottom !== null && (bottom === null || childBottom > bottom)) bottom = childBottom
+        }
+        return bottom === null ? rect.bottom : Math.min(bottom, rect.bottom)
+      }
+      const nav = row ? row.parentElement : null
+      let prev = nav ? nav.previousElementSibling : null
+      while (prev !== null && prev.getBoundingClientRect().height === 0
+        && prev.getBoundingClientRect().width === 0) prev = prev.previousElementSibling
+      const pill = [...document.querySelectorAll('button')]
+        .find((node) => (node.innerText || '').trim() === 'Tasks') ?? null
+      const aboveBottom = prev === null ? null : visibleBottom(prev)
+      return {
+        above: aboveBottom === null ? null : Math.round(root.getBoundingClientRect().top - aboveBottom),
+        below: pill === null ? null : Math.round(pill.getBoundingClientRect().top - root.getBoundingClientRect().bottom),
+        neighbour: prev === null ? null : (prev.getAttribute('aria-label') ?? prev.tagName),
+        pill: pill !== null,
+      }
+    })(),
     stored: window.localStorage.getItem(${JSON.stringify(STORE_KEY)}),
   }
 })()`
@@ -279,6 +312,12 @@ try {
     wide.tiles.every((tile) => tile.svg > 0 || tile.monogram), wide.tiles)
   check('подпись строки списка не мешает сетке', wide.rowText === '', wide.rowText)
   check('сетка занимает ширину строки', wide.gridWidth > 150, wide.gridWidth)
+  check('воздух над сеткой и под ней одинаковый',
+    wide.vertical.above !== null && wide.vertical.below !== null
+      && wide.vertical.above >= 2 && wide.vertical.above <= 8
+      && wide.vertical.below >= 2 && wide.vertical.below <= 8
+      && Math.abs(wide.vertical.above - wide.vertical.below) <= 2,
+    wide.vertical)
   check('сетка отступает от краёв сайдбара по 10px с каждой стороны',
     wide.sidebarBox !== null
       && wide.rootBox.left - wide.sidebarBox.left === 10
@@ -660,6 +699,15 @@ try {
     hidden.checked === 'true' && typeof hidden.stored === 'string' && hidden.stored.includes('"hideNewSession":true'),
     hidden)
   check('кнопка New Session скрыта', hidden.display === 'none', hidden)
+  // Кнопки нет — верхним видимым соседом стала шапка, и подъём блока должен
+  // пересчитаться: воздух сверху обязан остаться равным воздуху снизу.
+  await pause(400)
+  const hiddenGaps = await evaluate(STATE)
+  check('без кнопки New Session: воздух над сеткой снова равен нижнему',
+    hiddenGaps.vertical.above !== null && hiddenGaps.vertical.below !== null
+      && hiddenGaps.vertical.above >= 2 && hiddenGaps.vertical.above <= 8
+      && Math.abs(hiddenGaps.vertical.above - hiddenGaps.vertical.below) <= 2,
+    hiddenGaps.vertical)
 
   await evaluate(clickThirdSwitch)
   await pause(400)

@@ -34,6 +34,22 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Changed
 
+- **Symmetric vertical rhythm around the grid.** Above the row the shell puts a 4px
+  header margin and, when it is not hidden, the 38px New Session button with a 12px
+  margin; below it puts an 8px margin and the Tasks pill with its own 5px inset; the
+  row itself adds `padding: 7px 0`. The grid therefore sat 11px under the block above
+  and 20px above the Tasks row (12/20 with New Session shown). The grid root now eats
+  the row's vertical padding (`margin: -7px -12px`) and two structural rules remove
+  the neighbours' extra margins in grid mode —
+  `nav:has(> button [data-pg-root="grid"]){margin-bottom:0}` and the New Session
+  button's `margin-bottom: 12px → 4px`. With New Session shown that leaves **4px
+  above and 5px below** (the 5px is the pill's own inset). With it hidden the block
+  above is the shell's header, which carries 16–17px of **empty padding below its
+  content** — so the grid measures that dead space at mount (a ref callback writes
+  `--pg-lift`, before the first paint, so nothing jumps) and pulls itself up by it,
+  which keeps the visible air at **5px above and 5px below**. `npm run
+  verify:browser` asserts the two gaps are within 2px of each other in both states.
+
 - **Wider grid, larger utility buttons.** The shell's panel row carries `padding:
   7px 8px` and sits inside a `nav` with 12px margins, so the grid block started 22px
   inside the sidebar on both sides. The grid root now pulls the 12px back
@@ -120,7 +136,7 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Notes
 
-- Verified live against DeepSeek Harness 0.2.1-rc.2: **32 unit tests** and **59 live
+- Verified live against DeepSeek Harness 0.2.1-rc.2: **32 unit tests** and **61 live
   checks** in headless chromium over CDP. The tray checks cover the button badge, the
   fixed panel staying inside the sidebar bounds and under its own row, the panel not
   covering the whole sidebar, the height growing from one tray item to ten, the same

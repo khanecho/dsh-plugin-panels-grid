@@ -330,8 +330,14 @@ test('CSS: сетка съедает боковые поля строки спи
   const css = createdStyles[createdStyles.length - 1].textContent
   const root = css.match(/\.pg-root\{[^}]*\}/)
   assert.ok(root, 'нет правила .pg-root')
-  assert.match(root[0], /margin:0 -12px/, 'сетка обязана выйти в поля навигации')
+  assert.match(root[0], /margin:calc\(-7px - var\(--pg-lift,0px\)\) -12px -7px/,
+    'сетка выходит в поля навигации, в padding строки по вертикали и приподнимается на измеренный --pg-lift')
   assert.match(root[0], /width:calc\(100% \+ 24px\)/, 'ширина компенсирует отрицательные поля')
+  assert.match(css, /nav:has\(> button \[data-pg-root="grid"\]\)\{margin-bottom:0\}/,
+    'воздух под списком панелей убирается только в режиме сетки')
+  assert.match(css,
+    /div\[data-slot="sidebar"\]:has\(\[data-pg-root="grid"\]\) > div > button:has\(\+ nav\)\{margin-bottom:4px/,
+    'поле под кнопкой New Session ужимается до 4px — столько же, сколько внизу')
   assert.match(css, /\.pg-controls\{[^}]*gap:4px/)
   assert.match(css, /\.pg-btn\{[^}]*width:26px;height:26px/, 'утилиты крупнее прежних 20×20')
   assert.match(css, /\.pg-tray-head \.pg-btn,\.pg-modal-head \.pg-btn\{[^}]*width:20px;height:20px/,
