@@ -351,6 +351,7 @@ try {
       glowRadius: glow.borderRadius,
       pad: parseFloat(style.getPropertyValue('--pg-glow-pad') || '0'),
       strength: style.getPropertyValue('--pg-glow-strength').trim(),
+      filter: glow.filter,
       rootWidth: Math.round(rect.width),
       rootHeight: Math.round(rect.height),
       rowWidth: Math.round(row.getBoundingClientRect().width),
@@ -699,7 +700,7 @@ try {
     const inputs = modal ? [...modal.querySelectorAll('.pg-input')] : []
     if (inputs.length < 10) return { ok: false, count: inputs.length }
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
-    const values = ['18', '22', '4', '50']
+    const values = ['18', '22', '4', '60']
     for (let i = 0; i < 4; i += 1) {
       setter.call(inputs[4 + i], values[i])
       inputs[4 + i].dispatchEvent(new Event('input', { bubbles: true }))
@@ -721,16 +722,34 @@ try {
 
   // Охват и яркость свечения — тоже числа в настройках.
   const glowTuned = await evaluate(HOVER_STATE)
-  check('охват и яркость свечения применяются: reach 4px, яркость 50%',
+  check('охват свечения применяется: reach 4px со всех сторон',
     glowTuned.pad === 4
       && glowTuned.glowWidth === glowTuned.rootWidth + 8
       && glowTuned.glowHeight === glowTuned.rootHeight + 8
       && glowTuned.glowTop === -4
-      && glowTuned.strength === '0.5',
+      && glowTuned.strength === '0.6'
+      && glowTuned.filter === 'brightness(1)',
     glowTuned)
   check('охват и яркость сохранены в раскладке',
     typeof insetStored === 'string' && insetStored.includes('"glowPad":4')
-      && insetStored.includes('"glowStrength":50'), insetStored)
+      && insetStored.includes('"glowStrength":60'), insetStored)
+
+  // Больше 100% прозрачностью не поднять — включается filter: brightness.
+  await evaluate(`document.querySelector('[aria-label="Grid settings"], [aria-label="Настройки сетки"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
+  await pause(350)
+  await evaluate(`(() => {
+    const input = [...document.querySelectorAll('.pg-modal .pg-input')][7]
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+    setter.call(input, '150')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    return true
+  })()`)
+  await pause(450)
+  const glowBright = await evaluate(HOVER_STATE)
+  check('яркость выше 100% усиливает цвет свечения (filter: brightness)',
+    glowBright.strength === '1.5' && glowBright.filter === 'brightness(1.5)',
+    glowBright)
 
   // Своя сетка трея настраивается: 6 колонок кладут те же 10 панелей в 2 ряда,
   // и панель снова становится ниже — высота следует за наполненностью.

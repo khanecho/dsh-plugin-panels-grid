@@ -128,8 +128,9 @@ All notable changes to this plugin are documented here. The format follows
 - **The hover glow has a reach and a brightness setting.** `glowPad` (0..16, default
   6) makes the glow extend that many pixels past the block on **all four sides** —
   `inset: calc(-1 * var(--pg-glow-pad))` on the root's `::before` — and
-  `glowStrength` (0..100, default 100) scales the glow's opacity, i.e. how bright it
-  reads against the sidebar. Both live in the **Spacing** section of the settings
+  `glowStrength` (0..200, default 100) sets its brightness: up to 100% it scales the
+  glow's opacity, above that the colour itself is pushed with
+  `filter: brightness()` (a 15%-alpha fill cannot be made stronger with opacity). Both live in the **Spacing** section of the settings
   panel, persist like the rest of the layout and work as fresh-layout defaults in the
   composition entry. The live check asserts the glow box is `block + 2 × reach` and
   that changing the numbers to 4px/50% moves it exactly by 4px with opacity 0.5.
@@ -178,7 +179,7 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Notes
 
-- Verified live against DeepSeek Harness 0.2.1-rc.2: **34 unit tests** and **72 live
+- Verified live against DeepSeek Harness 0.2.1-rc.2: **34 unit tests** and **73 live
   checks** in headless chromium over CDP. The tray checks cover the button badge, the
   fixed panel staying inside the sidebar bounds and under its own row, the panel not
   covering the whole sidebar, the height growing from one tray item to ten, the same

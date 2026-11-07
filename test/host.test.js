@@ -138,12 +138,12 @@ test('readDefaults зажимает диапазоны и понимает volat
   const volatile = (value) => ({ get: () => value })
   assert.deepEqual(ns.readDefaults({
     cols: 999, rows: -4, cell: 10, gap: 99, insetTop: 999, insetBottom: -5,
-    glowPad: 99, glowStrength: -20,
+    glowPad: 99, glowStrength: 999,
     showLabels: volatile(true), hideNewSession: volatile(true),
     compact: volatile(false), trayCols: 99, trayRows: 0, trayCell: volatile(5), trayGap: 99,
   }), {
     cols: 8, rows: 1, cell: 22, gap: 12, insetTop: 32, insetBottom: 0,
-    glowPad: 16, glowStrength: 0,
+    glowPad: 16, glowStrength: 200,
     showLabels: true, compact: false, hideNewSession: true,
     trayCols: 6, trayRows: 1, trayCell: 22, trayGap: 12,
   })
