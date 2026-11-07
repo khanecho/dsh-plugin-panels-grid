@@ -8,6 +8,20 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Changed
 
+- **Renamed to the workspace convention.** Package name `dsh-panels-grid` →
+  `@khanecho/dsh-plugin-panels-grid`, repository `khanecho/dsh-panels-grid` →
+  `khanecho/dsh-plugin-panels-grid` (2026-11-07). The package was the last
+  unscoped `dsh-plugin-*` hold-out: every other plugin of the workspace is
+  `@khanecho/dsh-plugin-<id>`, and the prefix is how the plugin is found in
+  npm/GitHub search. Install specs change to
+  `dsh plugin add github:khanecho/dsh-plugin-panels-grid`.
+- **What deliberately did NOT change** — behaviour surface: the `localStorage`
+  key `dsh-panels-grid.v1` (renaming it would drop an existing layout), the
+  panel id `panels-grid` in the composition, the `GET /panels-grid/config`
+  route, and the `panelsGrid` namespace. The browser loader id and the
+  `cordis.patch.yml` `name:` did change — they must equal the package name or
+  the plugin silently fails to load.
+
 - Clicking the tile of the panel that is already open now **returns to the
   conversation** instead of doing nothing. The grid reads the live
   `activePanelId` from `ctx.layout.panelInfo` and passes `null` to
@@ -119,7 +133,7 @@ First public release.
 - Verified against DeepSeek Harness 0.2.0-rc.2: 23 unit tests and 24 live checks
   in headless chromium over CDP.
 
-[Unreleased]: https://github.com/khanecho/dsh-panels-grid/compare/v0.3.0...HEAD
-[0.3.0]: https://github.com/khanecho/dsh-panels-grid/releases/tag/v0.3.0
-[0.2.0]: https://github.com/khanecho/dsh-panels-grid/releases/tag/v0.2.0
-[0.1.0]: https://github.com/khanecho/dsh-panels-grid/releases/tag/v0.1.0
+[Unreleased]: https://github.com/khanecho/dsh-plugin-panels-grid/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/khanecho/dsh-plugin-panels-grid/releases/tag/v0.3.0
+[0.2.0]: https://github.com/khanecho/dsh-plugin-panels-grid/releases/tag/v0.2.0
+[0.1.0]: https://github.com/khanecho/dsh-plugin-panels-grid/releases/tag/v0.1.0

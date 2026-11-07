@@ -17,8 +17,8 @@ Thanks for taking a look. This is a small plugin, so the process is small too.
 ## Development setup
 
 ```sh
-git clone git@github.com:khanecho/dsh-panels-grid.git
-cd dsh-panels-grid
+git clone git@github.com:khanecho/dsh-plugin-panels-grid.git
+cd dsh-plugin-panels-grid
 npm install                                  # react + react-dom, for the tests
 dsh plugin --profile web add link:$PWD        # live link into your profile
 ```

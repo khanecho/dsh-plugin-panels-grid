@@ -1,12 +1,12 @@
-# dsh-panels-grid
+# @khanecho/dsh-plugin-panels-grid
 
 [English](README.md) · **Русский**
 
-[![ci](https://github.com/khanecho/dsh-panels-grid/actions/workflows/ci.yml/badge.svg)](https://github.com/khanecho/dsh-panels-grid/actions/workflows/ci.yml)
+[![ci](https://github.com/khanecho/dsh-plugin-panels-grid/actions/workflows/ci.yml/badge.svg)](https://github.com/khanecho/dsh-plugin-panels-grid/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-dsh--plugin-5B5BD6)](https://github.com/deepseek-ai/deepseek-harness)
 [![node](https://img.shields.io/badge/node-%3E%3D22-339933)](package.json)
-[![GitHub stars](https://img.shields.io/github/stars/khanecho/dsh-panels-grid?style=social)](https://github.com/khanecho/dsh-panels-grid/stargazers)
+[![GitHub stars](https://img.shields.io/github/stars/khanecho/dsh-plugin-panels-grid?style=social)](https://github.com/khanecho/dsh-plugin-panels-grid/stargazers)
 
 **Сетка панелей сайдбара для [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).**
 Вертикальный стек кнопок глобальных панелей в левом сайдбаре превращается в
@@ -73,7 +73,7 @@ Insights и всё, что поставит пользователь. Строк
 или путь к локальному каталогу:
 
 ```
-github:khanecho/dsh-panels-grid
+github:khanecho/dsh-plugin-panels-grid
 ```
 
 <img src="docs/add-plugin.png" alt="Диалог Add plugin: поле имени пакета или адреса и кнопка Install" width="520">
@@ -84,28 +84,28 @@ github:khanecho/dsh-panels-grid
 ### CLI `dsh`
 
 ```sh
-dsh plugin --profile web add github:khanecho/dsh-panels-grid
+dsh plugin --profile web add github:khanecho/dsh-plugin-panels-grid
 
 # с фиксацией на теге
-dsh plugin --profile web add github:khanecho/dsh-panels-grid#v0.1.0
+dsh plugin --profile web add github:khanecho/dsh-plugin-panels-grid#v0.1.0
 ```
 
 Обёртка из DSH-чекаута делает то же самое:
 
 ```sh
-dsh-server plugin add github:khanecho/dsh-panels-grid --profile web
+dsh-server plugin add github:khanecho/dsh-plugin-panels-grid --profile web
 ```
 
 ### Пусть поставит агент
 
 Попросите инструмент `plugin_manager` с `install_bundle` и спекой
-`github:khanecho/dsh-panels-grid`.
+`github:khanecho/dsh-plugin-panels-grid`.
 
 ### Локальная разработка
 
 ```sh
-git clone git@github.com:khanecho/dsh-panels-grid.git
-cd dsh-panels-grid
+git clone git@github.com:khanecho/dsh-plugin-panels-grid.git
+cd dsh-plugin-panels-grid
 npm install                                    # react + react-dom, только для тестов
 dsh plugin --profile web add link:$PWD          # живая ссылка: правки без переустановки
 ```
@@ -119,7 +119,7 @@ dsh plugin --profile web add link:$PWD          # живая ссылка: пр�
 обновление — удалить и поставить заново; для фиксированной версии пинуйте тег.
 
 ```sh
-dsh plugin --profile web remove dsh-panels-grid
+dsh plugin --profile web remove @khanecho/dsh-plugin-panels-grid
 ```
 
 ### Требования
@@ -148,7 +148,7 @@ dsh plugin --profile web remove dsh-panels-grid
 
 ```yaml
 - id: panels-grid
-  name: dsh-panels-grid
+  name: @khanecho/dsh-plugin-panels-grid
   config:
     cols: 2
     rows: 5

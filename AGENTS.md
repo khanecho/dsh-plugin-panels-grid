@@ -1,4 +1,4 @@
-# AGENTS.md — `dsh-panels-grid`
+# AGENTS.md — `@khanecho/dsh-plugin-panels-grid`
 
 Один плагин DeepSeek Harness в отдельном репозитории.
 Полное описание поведения — [`docs/manual.md`](docs/manual.md).
@@ -7,7 +7,7 @@
 
 | Путь | Что |
 |---|---|
-| `package.json` | манифест; имя пакета — `dsh-panels-grid` |
+| `package.json` | манифест; имя пакета — `@khanecho/dsh-plugin-panels-grid` |
 | `lib/` | исходник. Сборки нет: `lib/*.js` — это и есть код |
 | `test/` | тесты, `node --test` |
 | `docs/manual.md` | поведение, настройки, замеры — правится вместе с кодом |
@@ -26,5 +26,5 @@
 ## Установка в профиль
 
 ```sh
-dsh plugin add github:khanecho/dsh-panels-grid
+dsh plugin add github:khanecho/dsh-plugin-panels-grid
 ```

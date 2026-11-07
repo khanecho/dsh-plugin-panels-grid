@@ -1,7 +1,7 @@
-# dsh-panels-grid: host half (Config defaults + the
+# @khanecho/dsh-plugin-panels-grid: host half (Config defaults + the
 # GET /panels-grid/config route the browser half reads on a fresh layout) plus
 # its browser half (the sidebar panel grid), both in this one bundle.
 # The row resolves from the profile node_modules / healed fallback.
 - insert:
     - id: panels-grid
-      name: 'dsh-panels-grid'
+      name: '@khanecho/dsh-plugin-panels-grid'

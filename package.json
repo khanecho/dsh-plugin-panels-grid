@@ -1,5 +1,5 @@
 {
-  "name": "dsh-panels-grid",
+  "name": "@khanecho/dsh-plugin-panels-grid",
   "version": "0.3.0",
   "description": "Sidebar panel grid for DeepSeek Harness: turns the vertical stack of global panel buttons into a resizable X×Y grid with drag & drop editing and a settings panel, freeing vertical space for the workspace list.",
   "license": "MIT",
@@ -40,11 +40,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/khanecho/dsh-panels-grid.git"
+    "url": "git+https://github.com/khanecho/dsh-plugin-panels-grid.git"
   },
-  "homepage": "https://github.com/khanecho/dsh-panels-grid#readme",
+  "homepage": "https://github.com/khanecho/dsh-plugin-panels-grid#readme",
   "bugs": {
-    "url": "https://github.com/khanecho/dsh-panels-grid/issues"
+    "url": "https://github.com/khanecho/dsh-plugin-panels-grid/issues"
   },
   "engines": {
     "node": ">=22"

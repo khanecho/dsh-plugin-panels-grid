@@ -1,10 +1,10 @@
-# dsh-panels-grid
+# @khanecho/dsh-plugin-panels-grid
 
-[![ci](https://github.com/khanecho/dsh-panels-grid/actions/workflows/ci.yml/badge.svg)](https://github.com/khanecho/dsh-panels-grid/actions/workflows/ci.yml)
+[![ci](https://github.com/khanecho/dsh-plugin-panels-grid/actions/workflows/ci.yml/badge.svg)](https://github.com/khanecho/dsh-plugin-panels-grid/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-dsh--plugin-5B5BD6)](https://github.com/deepseek-ai/deepseek-harness)
 [![node](https://img.shields.io/badge/node-%3E%3D22-339933)](package.json)
-[![GitHub stars](https://img.shields.io/github/stars/khanecho/dsh-panels-grid?style=social)](https://github.com/khanecho/dsh-panels-grid/stargazers)
+[![GitHub stars](https://img.shields.io/github/stars/khanecho/dsh-plugin-panels-grid?style=social)](https://github.com/khanecho/dsh-plugin-panels-grid/stargazers)
 
 **Sidebar panel grid for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).**
 It turns the vertical stack of global panel buttons in the left sidebar into a
@@ -70,7 +70,7 @@ Open **Settings → Plugins → Add plugin** and paste the spec into
 address, or a local directory path:
 
 ```
-github:khanecho/dsh-panels-grid
+github:khanecho/dsh-plugin-panels-grid
 ```
 
 <img src="docs/add-plugin.png" alt="The Add plugin dialog: a package name or address field with an Install button" width="520">
@@ -81,28 +81,28 @@ row, so a page reload is what picks it up.
 ### `dsh` CLI
 
 ```sh
-dsh plugin --profile web add github:khanecho/dsh-panels-grid
+dsh plugin --profile web add github:khanecho/dsh-plugin-panels-grid
 
 # pinned to a tag
-dsh plugin --profile web add github:khanecho/dsh-panels-grid#v0.1.0
+dsh plugin --profile web add github:khanecho/dsh-plugin-panels-grid#v0.1.0
 ```
 
 The wrapper script that ships with a DSH checkout does the same:
 
 ```sh
-dsh-server plugin add github:khanecho/dsh-panels-grid --profile web
+dsh-server plugin add github:khanecho/dsh-plugin-panels-grid --profile web
 ```
 
 ### Let the agent do it
 
 Ask for the `plugin_manager` tool with `install_bundle` and the spec
-`github:khanecho/dsh-panels-grid`.
+`github:khanecho/dsh-plugin-panels-grid`.
 
 ### Local development
 
 ```sh
-git clone git@github.com:khanecho/dsh-panels-grid.git
-cd dsh-panels-grid
+git clone git@github.com:khanecho/dsh-plugin-panels-grid.git
+cd dsh-plugin-panels-grid
 npm install                                    # react + react-dom, for the tests
 dsh plugin --profile web add link:$PWD          # live link: edits need no reinstall
 ```
@@ -117,7 +117,7 @@ upgrade by uninstalling and installing again, and pin a tag if you want a fixed
 version.
 
 ```sh
-dsh plugin --profile web remove dsh-panels-grid
+dsh plugin --profile web remove @khanecho/dsh-plugin-panels-grid
 ```
 
 ### Requirements
@@ -146,7 +146,7 @@ profile's `cordis.patch.yml`:
 
 ```yaml
 - id: panels-grid
-  name: dsh-panels-grid
+  name: @khanecho/dsh-plugin-panels-grid
   config:
     cols: 2
     rows: 5
@@ -315,10 +315,10 @@ Not on npm yet; installing from git is the supported path for now.
 ## Установка
 
 ```sh
-dsh plugin add github:khanecho/dsh-panels-grid
+dsh plugin add github:khanecho/dsh-plugin-panels-grid
 ```
 
-Или локально, из клона: `dsh plugin add ./dsh-panels-grid`. Плагин ставится строкой композиции из
+Или локально, из клона: `dsh plugin add ./dsh-plugin-panels-grid`. Плагин ставится строкой композиции из
 `cordis.patch.yml`; после установки нужен рестарт процесса DSH (клиентская половина —
 перезагрузка страницы).
 

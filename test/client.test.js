@@ -1,5 +1,5 @@
 /**
- * Тесты браузерной половины dsh-panels-grid.
+ * Тесты браузерной половины @khanecho/dsh-plugin-panels-grid.
  *
  * Бандл грузится как в шелле: через `window.__ModuleLoader__.load`, с настоящим
  * React и SSR-рендером (`react-dom/server`), поэтому тест ловит и ошибки
@@ -69,7 +69,7 @@ function loadBundle(options = {}) {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   new Function('window', source)(windowStub)
   assert.ok(captured, 'бандл не вызвал window.__ModuleLoader__.load')
-  assert.equal(captured.id, 'dsh-panels-grid')
+  assert.equal(captured.id, '@khanecho/dsh-plugin-panels-grid')
   const react = options.react ?? React
   const reactDom = options.reactDom ?? { createPortal: () => null }
   const exports = captured.factory((name) => {
