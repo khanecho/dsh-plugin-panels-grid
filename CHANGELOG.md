@@ -8,6 +8,15 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Added
 
+- **Configurable spacing above and below the grid block.** The settings panel grew a
+  **Spacing** section with two numbers, *Above the grid (px)* and *Below the grid
+  (px)* — both 0..32, default 5/5, persisted like every other layout field and
+  settable as fresh defaults (`insetTop`, `insetBottom`) in the composition entry.
+  The upper one is measured against the nearest visible edge above the block (the
+  header's content, or the New Session button), the lower one becomes the real gap to
+  the Tasks row, so equal numbers keep the block centred. Verified live: 18/22 in the
+  settings produce exactly 18px and 22px around the block.
+
 - **Panels tray.** Everything that does not fit the grid now goes to a tray instead
   of a row of chips under it: a panel taken out with the tile's `×`, a panel set to
   *Not placed* in the placement list, and a panel that simply has no free slot.
@@ -149,7 +158,7 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Notes
 
-- Verified live against DeepSeek Harness 0.2.1-rc.2: **33 unit tests** and **66 live
+- Verified live against DeepSeek Harness 0.2.1-rc.2: **34 unit tests** and **68 live
   checks** in headless chromium over CDP. The tray checks cover the button badge, the
   fixed panel staying inside the sidebar bounds and under its own row, the panel not
   covering the whole sidebar, the height growing from one tray item to ten, the same

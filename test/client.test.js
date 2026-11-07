@@ -330,8 +330,8 @@ test('CSS: сетка съедает боковые поля строки спи
   const css = createdStyles[createdStyles.length - 1].textContent
   const root = css.match(/\.pg-root\{[^}]*\}/)
   assert.ok(root, 'нет правила .pg-root')
-  assert.match(root[0], /margin:calc\(-7px - var\(--pg-lift,0px\)\) -12px -7px/,
-    'сетка выходит в поля навигации, в padding строки по вертикали и приподнимается на измеренный --pg-lift')
+  assert.match(root[0], /margin:calc\(-7px - var\(--pg-lift,0px\)\) -12px calc\(var\(--pg-inset-bottom,5px\) - 12px\)/,
+    'сетка выходит в поля навигации, в padding строки, приподнимается на измеренный --pg-lift и держит настраиваемый нижний отступ')
   assert.match(root[0], /width:calc\(100% \+ 24px\)/, 'ширина компенсирует отрицательные поля')
   assert.match(css, /nav:has\(> button \[data-pg-root="grid"\]\)\{margin-bottom:0\}/,
     'воздух под списком панелей убирается только в режиме сетки')
@@ -666,6 +666,33 @@ test('выбор панели в трее не закрывает трей', () 
   assert.equal(harness.get(5), true, 'трей остался открытым: закрывает его выход из панели, а не выбор')
 })
 
+test('отступы сверху/снизу: настройка пишется в раскладку и localStorage', () => {
+  const harness = reactHarness()
+  const bundle = loadBundle({ react: harness.react, reactDom: { createPortal: (node) => node } })
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  const Grid = fake.registrations[0].component
+  const en = fake.dicts.find((entry) => entry.locale === 'en').dict
+
+  harness.set(4, true) // settingsOpen
+  harness.reset()
+  renderGrid(Grid, { panels: THREE_PANELS, pgT: (key) => en[key] ?? key })
+
+  const top = findElement(harness, (props) => props.label === 'Above the grid (px)'
+    && typeof props.onChange === 'function')
+  const bottom = findElement(harness, (props) => props.label === 'Below the grid (px)'
+    && typeof props.onChange === 'function')
+  assert.ok(top && bottom, 'в настройках нет строк отступов')
+  top.props.onChange('18')
+  bottom.props.onChange('22')
+
+  assert.equal(harness.get(1).insetTop, 18, 'верхний отступ попал в раскладку')
+  assert.equal(harness.get(1).insetBottom, 22, 'нижний отступ попал в раскладку')
+  const stored = bundle.localStorage.getItem(STORE_KEY)
+  assert.match(stored, /"insetTop":18/, 'верхний отступ сохранён')
+  assert.match(stored, /"insetBottom":22/, 'нижний отступ сохранён')
+})
+
 test('настройки трея пишутся в раскладку и localStorage', () => {
   const harness = reactHarness()
   const bundle = loadBundle({ react: harness.react, reactDom: { createPortal: (node) => node } })
@@ -707,10 +734,12 @@ test('панель настроек рендерит размеры, разме�
   assert.match(html, /role="dialog"/)
   assert.match(html, /Panels grid/)
   assert.match(html, /Columns/)
-  assert.equal((html.match(/class="pg-input"/g) ?? []).length, 8,
-    'колонки, ряды, высота, зазор плюс четыре настройки сетки трея')
+  assert.equal((html.match(/class="pg-input"/g) ?? []).length, 10,
+    'колонки, ряды, высота, зазор плюс два отступа и четыре настройки сетки трея')
   assert.equal((html.match(/role="switch"/g) ?? []).length, 3,
     'подписи, пустые ряды и New Session')
+  assert.match(html, /Above the grid \(px\)/, 'у отступов своя категория настроек')
+  assert.match(html, /Below the grid \(px\)/)
   assert.match(html, /Tray columns/, 'у трея своя категория настроек')
   assert.match(html, /Tray max rows/)
   assert.match(html, /Tray row height \(px\)/)

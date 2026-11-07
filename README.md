@@ -75,7 +75,10 @@ back. Measured in a live browser: the workspace region grew from 186px to 262px.
   **4px above and 5px below** with New Session shown — and 5px/5px with it hidden,
   because the block measures the shell header's 16–17px of empty bottom padding and
   lifts itself by it (a ref callback sets `--pg-lift` before the first paint, so the
-  sidebar never jumps on load). Before, the same gaps were 11/20 or 12/20.
+  sidebar never jumps on load). Before, the same gaps were 11/20 or 12/20. Both
+  numbers are settings — **Spacing → Above/Below the grid (px)**, 0..32, default 5/5,
+  and `insetTop`/`insetBottom` in the composition entry; equal values keep the block
+  centred between the header and the workspace list.
 - **The tray has its own grid.** 4 columns by default, its own row height and gap,
   and `trayRows` as the visible-row cap — beyond it the grid scrolls inside the
   panel. All four numbers live in the **Tray** category of the settings panel and
@@ -185,6 +188,8 @@ profile's `cordis.patch.yml`:
     rows: 5
     cell: 34      # row height in px (22..72)
     gap: 4        # gap in px (0..12)
+    insetTop: 5   # space above the grid block in px (0..32)
+    insetBottom: 5  # space below the grid block in px (0..32)
     showLabels: false
     compact: true           # hide trailing empty rows outside edit mode
     hideNewSession: false   # start a fresh layout with the native New Session button hidden
@@ -205,7 +210,8 @@ auto-generated form for it — the sidebar **settings** panel is the way to chan
 the layout, and this entry only carries the defaults for a fresh one.
 
 The user's own arrangement lives in the browser: `localStorage` key
-`dsh-panels-grid.v1` (`cols`, `rows`, `cell`, `gap`, `showLabels`, `compact`,
+`dsh-panels-grid.v1` (`cols`, `rows`, `cell`, `gap`, `insetTop`, `insetBottom`,
+`showLabels`, `compact`,
 `hideNewSession`, `trayCols`, `trayRows`, `trayCell`, `trayGap`, `slots`, `pool`).
 It is per-browser UI state, not host configuration. The key did not change with the
 tray, so a layout stored by an earlier version is picked up as is: the tray fields
@@ -296,8 +302,8 @@ light and dark themes both work.
 ```sh
 npm install          # react + react-dom, only for the tests
 npm run check        # node --check on both halves
-npm test             # 33 tests: host half + client half (real React, SSR render)
-npm run verify:browser   # 66 checks in a real browser over CDP
+npm test             # 34 tests: host half + client half (real React, SSR render)
+npm run verify:browser   # 68 checks in a real browser over CDP
 ```
 
 The unit suite covers the default-export form the loader reads, the “no Harness
@@ -323,7 +329,9 @@ four, all four close paths, a real drag & drop from the tray into a slot, equal 
 between tiles at 2/3/4 columns (also on a deliberately fractional row width), equal
 vertical gaps around the grid block in both states (New Session shown and hidden), the
 tray's life cycle while a panel is open (opened from the grid and from the tray, a
-click inside the panel, and the exit that closes the tray), and the console. It prints 66 checks and writes screenshots. One of them, the workspace
+click inside the panel, and the exit that closes the tray), the two spacing numbers
+becoming real gaps (18/22 in the dialog → 18px/22px around the block), and the
+console. It prints 68 checks and writes screenshots. One of them, the workspace
 region height, is environment-dependent: in a profile whose sidebar already carries
 many panels the region stays small, so a red line there is not a plugin failure.
 

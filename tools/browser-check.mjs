@@ -564,7 +564,7 @@ try {
   })()`)
   await shot('settings.png')
   check('панель настроек открылась', dialog.open === true)
-  check('восемь числовых настроек', dialog.inputs === 8, dialog.inputs)
+  check('десять числовых настроек', dialog.inputs === 10, dialog.inputs)
   check('три переключателя', dialog.switches === 3, dialog.switches)
   check('размещение по каждой панели', dialog.selects === wide.panels,
     { selects: dialog.selects, panels: wide.panels })
@@ -639,6 +639,35 @@ try {
     trayBig.column !== null && trayBig.height < trayBig.column.height,
     { height: trayBig.height, column: trayBig.column })
 
+  // Отступы сверху и снизу: два числа в настройках, оба становятся реальным
+  // воздухом вокруг блока (верхний считается от нижней видимой границы соседа).
+  await evaluate(`document.querySelector('[aria-label="Grid settings"], [aria-label="Настройки сетки"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
+  await pause(400)
+  const insetsApplied = await evaluate(`(() => {
+    const modal = document.querySelector('.pg-modal')
+    const inputs = modal ? [...modal.querySelectorAll('.pg-input')] : []
+    if (inputs.length < 10) return { ok: false, count: inputs.length }
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+    const values = ['18', '22']
+    for (let i = 0; i < 2; i += 1) {
+      setter.call(inputs[4 + i], values[i])
+      inputs[4 + i].dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    return { ok: true }
+  })()`)
+  await pause(500)
+  await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+  await pause(400)
+  const insetGaps = await evaluate(STATE)
+  const insetStored = await evaluate(`window.localStorage.getItem(${JSON.stringify(STORE_KEY)})`)
+  await shot('insets.png')
+  check('настройка отступов: 18 сверху и 22 снизу становятся реальными зазорами',
+    insetsApplied.ok === true && insetGaps.vertical.above === 18 && insetGaps.vertical.below === 22,
+    { applied: insetsApplied, vertical: insetGaps.vertical })
+  check('отступы сохранены в раскладке',
+    typeof insetStored === 'string' && insetStored.includes('"insetTop":18')
+      && insetStored.includes('"insetBottom":22'), insetStored)
+
   // Своя сетка трея настраивается: 6 колонок кладут те же 10 панелей в 2 ряда,
   // и панель снова становится ниже — высота следует за наполненностью.
   await evaluate(`document.querySelector('[aria-label="Grid settings"], [aria-label="Настройки сетки"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
@@ -648,8 +677,8 @@ try {
     const inputs = modal ? [...modal.querySelectorAll('.pg-input')] : []
     if (inputs.length < 8) return { ok: false }
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
-    setter.call(inputs[4], '6')
-    inputs[4].dispatchEvent(new Event('input', { bubbles: true }))
+    setter.call(inputs[6], '6')
+    inputs[6].dispatchEvent(new Event('input', { bubbles: true }))
     return { ok: true }
   })()`)
   await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
@@ -743,6 +772,21 @@ try {
     { reset: resetFromDialog, tiles: afterReset.tiles.length, boot: wide.tiles.length, tray: resetStored })
 
   console.log('\n— настройка «убрать New Session» —')
+  // Отступы, выставленные выше, возвращаем к дефолту (5/5): Reset layout ниже
+  // проверяется отдельно, а остальным замерам большой воздух только мешает.
+  await evaluate(`document.querySelector('[aria-label="Grid settings"], [aria-label="Настройки сетки"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
+  await pause(350)
+  await evaluate(`(() => {
+    const modal = document.querySelector('.pg-modal')
+    const button = modal
+      ? [...modal.querySelectorAll('.pg-btn-text')].find((node) => /Reset layout|Сбросить раскладку/.test(node.textContent ?? ''))
+      : null
+    if (button) button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    return !!button
+  })()`)
+  await pause(450)
+
   // Панель настроек закрылась на предыдущем шаге — открываем заново.
   await evaluate(`document.querySelector('[aria-label="Grid settings"], [aria-label="Настройки сетки"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
   await pause(400)

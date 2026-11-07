@@ -107,24 +107,28 @@ test('ни хост, ни клиент не импортируют пакеты 
 
 test('readDefaults отдаёт дефолты для пустого и мусорного входа', () => {
   const expected = {
-    cols: 2, rows: 5, cell: 34, gap: 4, showLabels: false, compact: true, hideNewSession: false,
+    cols: 2, rows: 5, cell: 34, gap: 4, insetTop: 5, insetBottom: 5,
+    showLabels: false, compact: true, hideNewSession: false,
     trayCols: 4, trayRows: 4, trayCell: 30, trayGap: 4,
   }
   assert.deepEqual(ns.readDefaults(undefined), expected)
   assert.deepEqual(ns.readDefaults(null), expected)
   assert.deepEqual(ns.readDefaults({}), expected)
   assert.deepEqual(ns.readDefaults({
-    cols: 'нет', rows: null, cell: {}, gap: [], showLabels: 'да', hideNewSession: 'да',
+    cols: 'нет', rows: null, cell: {}, gap: [], insetTop: 'да', insetBottom: null,
+    showLabels: 'да', hideNewSession: 'да',
     compact: 'да', trayCols: null, trayRows: 'нет', trayCell: {}, trayGap: [],
   }), expected)
 })
 
 test('readDefaults принимает значения оператора', () => {
   assert.deepEqual(ns.readDefaults({
-    cols: 5, rows: 2, cell: 40, gap: 6, showLabels: true, compact: false, hideNewSession: true,
+    cols: 5, rows: 2, cell: 40, gap: 6, insetTop: 12, insetBottom: 18,
+    showLabels: true, compact: false, hideNewSession: true,
     trayCols: 3, trayRows: 2, trayCell: 26, trayGap: 2,
   }), {
-    cols: 5, rows: 2, cell: 40, gap: 6, showLabels: true, compact: false, hideNewSession: true,
+    cols: 5, rows: 2, cell: 40, gap: 6, insetTop: 12, insetBottom: 18,
+    showLabels: true, compact: false, hideNewSession: true,
     trayCols: 3, trayRows: 2, trayCell: 26, trayGap: 2,
   })
 })
@@ -132,10 +136,12 @@ test('readDefaults принимает значения оператора', () =
 test('readDefaults зажимает диапазоны и понимает volatile-обёртку', () => {
   const volatile = (value) => ({ get: () => value })
   assert.deepEqual(ns.readDefaults({
-    cols: 999, rows: -4, cell: 10, gap: 99, showLabels: volatile(true), hideNewSession: volatile(true),
+    cols: 999, rows: -4, cell: 10, gap: 99, insetTop: 999, insetBottom: -5,
+    showLabels: volatile(true), hideNewSession: volatile(true),
     compact: volatile(false), trayCols: 99, trayRows: 0, trayCell: volatile(5), trayGap: 99,
   }), {
-    cols: 8, rows: 1, cell: 22, gap: 12, showLabels: true, compact: false, hideNewSession: true,
+    cols: 8, rows: 1, cell: 22, gap: 12, insetTop: 32, insetBottom: 0,
+    showLabels: true, compact: false, hideNewSession: true,
     trayCols: 6, trayRows: 1, trayCell: 22, trayGap: 12,
   })
 })
@@ -160,7 +166,8 @@ test('GET /panels-grid/config отдаёт дефолты раскладки', (
   assert.deepEqual(JSON.parse(response.body), {
     ok: true,
     config: {
-      cols: 3, rows: 2, cell: 34, gap: 4, showLabels: false, compact: true, hideNewSession: false,
+      cols: 3, rows: 2, cell: 34, gap: 4, insetTop: 5, insetBottom: 5,
+      showLabels: false, compact: true, hideNewSession: false,
       trayCols: 4, trayRows: 4, trayCell: 30, trayGap: 4,
     },
   })
