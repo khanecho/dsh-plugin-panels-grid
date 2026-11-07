@@ -356,7 +356,7 @@ test('CSS трея: fixed-панель поверх сайдбара без за
   assert.match(css, /\.pg-tray-grid\{[^}]*grid-template-columns:repeat\(var\(--pg-tray-cols,4\)/)
   assert.match(css, /grid-auto-rows:var\(--pg-tray-cell,30px\)/)
   assert.match(css, /gap:var\(--pg-tray-gap,4px\)/)
-  assert.ok(!css.includes('.pg-chip'), 'чипы неразмещённых убраны')
+  assert.ok(!/\.pg-tray[^{]*\.pg-chip/.test(css), 'внутри трея чипов нет: только плитки')
   assert.ok(typeof registration.component === 'function')
 })
 
@@ -728,7 +728,7 @@ test('edit-режим даёт ручки размера и кнопку «уб�
   assert.equal((html.match(/data-pg-empty=/g) ?? []).length, 7, 'в edit-режиме виден весь канавас')
 })
 
-test('панель настроек рендерит размеры, размещение и сброс', () => {
+test('панель настроек — пять групп со сводками, числа и свитчи на месте', () => {
   const { registration, t } = setupWithDict(THREE_PANELS, {
     react: reactWithStateAt(5, true),
     reactDom: { createPortal: (node) => node },
@@ -736,23 +736,115 @@ test('панель настроек рендерит размеры, разме�
   const html = renderGrid(registration.component, { panels: THREE_PANELS, pgT: t })
   assert.match(html, /role="dialog"/)
   assert.match(html, /Panels grid/)
-  assert.match(html, /Columns/)
+  const order = [...html.matchAll(/data-pg-section="([a-z]+)"/g)].map((match) => match[1])
+  assert.deepEqual(order, ['grid', 'spacing', 'glow', 'tray', 'placement'],
+    'порядок групп: сетка → отступы → свечение → трей → размещение')
+  assert.equal((html.match(/aria-expanded=/g) ?? []).length, 5, 'у каждой группы своя ручка раскрытия')
+  assert.equal((html.match(/role="switch"/g) ?? []).length, 3, 'подписи, пустые ряды и New Session')
   assert.equal((html.match(/class="pg-input"/g) ?? []).length, 12,
-    'колонки, ряды, высота, зазор плюс два отступа, охват и яркость свечения и четыре настройки сетки трея')
-  assert.equal((html.match(/role="switch"/g) ?? []).length, 3,
-    'подписи, пустые ряды и New Session')
+    '2×2 в сетке, два отступа, охват и яркость свечения, четыре настройки трея')
+  assert.equal((html.match(/class="pg-section-body"/g) ?? []).length, 5)
+  assert.equal((html.match(/hidden=""/g) ?? []).length, 3,
+    'по умолчанию свёрнуты отступы, свечение и трей')
+  assert.match(html, />Grid<[\s\S]*?pg-section-sum">2×5 · 34px</, 'сводка сетки видна в закрытой и открытой группе')
+  assert.match(html, /pg-section-sum">5 \/ 5 px</, 'сводка отступов')
+  assert.match(html, /pg-section-sum">6px · 100%</, 'сводка свечения')
+  assert.match(html, />Placement</)
+  assert.match(html, /pg-section-sum">3 \/ 10 slots</, 'размещение считает занятые слоты')
+  assert.match(html, /pg-section-sum">0 in tray · 4×4</, 'трей показывает счётчик и свою сетку')
   assert.match(html, /Above the grid \(px\)/, 'у отступов своя категория настроек')
   assert.match(html, /Below the grid \(px\)/)
   assert.match(html, /Hover glow reach \(px\)/, 'охват свечения настраивается')
   assert.match(html, /Hover glow brightness \(%\)/, 'яркость свечения настраивается')
-  assert.match(html, /Tray columns/, 'у трея своя категория настроек')
-  assert.match(html, /Tray max rows/)
-  assert.match(html, /Tray row height \(px\)/)
-  assert.match(html, /Tray gap \(px\)/)
+  assert.match(html, /data-pg-preset="standard"[^>]*data-pg-on="true"/, 'дефолт подсвечен в пресетах')
+  assert.equal((html.match(/class="pg-chip"/g) ?? []).length, 4, 'четыре пресета свечения')
   assert.equal((html.match(/class="pg-select"/g) ?? []).length, 3, 'размещение по панели')
-  assert.match(html, /Slots used: 3 \/ 10/)
   assert.match(html, /Reset layout/)
   assert.match(html, /Close/)
+})
+
+test('раскрытие группы настроек переживает перезагрузку страницы', () => {
+  const uiKey = 'dsh-panels-grid.ui.v1'
+  const harness = reactHarness()
+  const bundle = loadBundle({ react: harness.react, reactDom: { createPortal: (node) => node } })
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  const Grid = fake.registrations[0].component
+  const en = fake.dicts.find((entry) => entry.locale === 'en').dict
+
+  harness.set(4, true) // settingsOpen
+  harness.reset()
+  renderGrid(Grid, { panels: THREE_PANELS, pgT: (key) => en[key] ?? key })
+
+  const glow = findElement(harness, (props) => props.id === 'glow' && typeof props.onToggle === 'function')
+  assert.ok(glow, 'в панели нет группы «Свечение»')
+  assert.equal(glow.props.open, false, 'по умолчанию «Свечение» свёрнуто')
+  glow.props.onToggle()
+  const stored = bundle.localStorage.getItem(uiKey)
+  assert.ok(stored, 'состояние групп записано')
+  assert.match(stored, /"glow":true/, 'свечение раскрыто')
+  assert.match(stored, /"grid":true/, 'нетронутые группы сохранили дефолт')
+  assert.ok(!(bundle.localStorage.getItem(STORE_KEY) ?? '').includes(uiKey),
+    'состояние групп не попадает в раскладку')
+
+  // Новый рендер с сохранённым состоянием: группа открывается раскрытой.
+  const refreshed = loadBundle({ react: reactWithStateAt(5, true), reactDom: { createPortal: (node) => node } })
+  refreshed.localStorage.setItem(uiKey, stored)
+  const again = fakeClientCtx(entriesOf(THREE_PANELS))
+  refreshed.exports.apply(again.ctx)
+  const html = renderGrid(again.registrations[0].component, { panels: THREE_PANELS, pgT: (key) => en[key] ?? key })
+  assert.match(html, /data-pg-section="glow" data-pg-open="true"/, 'сохранённое раскрытие применено')
+  assert.ok(!/data-pg-section="glow"[\s\S]*?id="pg-sec-glow" hidden/.test(html), 'тело свечения показано')
+})
+
+test('пресет свечения пишет пару «охват / яркость» и снимает подсветку с дефолта', () => {
+  const harness = reactHarness()
+  const bundle = loadBundle({ react: harness.react, reactDom: { createPortal: (node) => node } })
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  const Grid = fake.registrations[0].component
+  const en = fake.dicts.find((entry) => entry.locale === 'en').dict
+
+  harness.set(4, true) // settingsOpen
+  harness.reset()
+  renderGrid(Grid, { panels: THREE_PANELS, pgT: (key) => en[key] ?? key })
+
+  const strong = findElement(harness, (props) => props.id === 'strong' && typeof props.onSelect === 'function')
+  assert.ok(strong, 'в панели нет пресета «Strong»')
+  strong.props.onSelect()
+  assert.equal(harness.get(1).glowPad, 10, 'охват сильного пресета')
+  assert.equal(harness.get(1).glowStrength, 250, 'яркость сильного пресета')
+  const stored = bundle.localStorage.getItem(STORE_KEY)
+  assert.match(stored, /"glowPad":10/)
+  assert.match(stored, /"glowStrength":250/)
+
+  const off = findElement(harness, (props) => props.id === 'off' && typeof props.onSelect === 'function')
+  off.props.onSelect()
+  assert.equal(harness.get(1).glowPad, 0, 'выключение обнуляет охват')
+  assert.equal(harness.get(1).glowStrength, 0, 'выключение обнуляет яркость')
+})
+
+test('«Как сверху» появляется только при разных отступах и уравнивает их', () => {
+  const harness = reactHarness()
+  const bundle = loadBundle({ react: harness.react, reactDom: { createPortal: (node) => node } })
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  const Grid = fake.registrations[0].component
+  const en = fake.dicts.find((entry) => entry.locale === 'en').dict
+
+  bundle.localStorage.setItem(STORE_KEY, JSON.stringify({
+    v: 1, cols: 2, rows: 5, cell: 34, gap: 4, insetTop: 7, insetBottom: 11,
+    showLabels: false, compact: true, slots: ['plugins', 'schedules', 'task-board'], pool: [],
+  }))
+  harness.set(4, true) // settingsOpen
+  harness.reset()
+  renderGrid(Grid, { panels: THREE_PANELS, pgT: (key) => en[key] ?? key })
+
+  const equalize = findElement(harness, (props) => props.label === 'Match top' && typeof props.onClick === 'function')
+  assert.ok(equalize, 'при разных отступах есть действие «как сверху»')
+  equalize.props.onClick()
+  assert.equal(harness.get(1).insetTop, 7, 'верхний отступ не изменился')
+  assert.equal(harness.get(1).insetBottom, 7, 'нижний отступ подтянут к верхнему')
 })
 
 test('настройка «убрать New Session» ставит свой атрибут только в сетке', () => {

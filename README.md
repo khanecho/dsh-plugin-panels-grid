@@ -39,10 +39,15 @@ back. Measured in a live browser: the workspace region grew from 186px to 262px.
   while editing.
 - **Resize by dragging an edge.** In edit mode the right edge changes the number
   of columns and the bottom edge changes the number of rows.
-- **Settings panel** — the sliders button. Columns, rows, row height, gap, labels
-  under the icons, compact mode, hiding the native “New Session” button,
-  a category of its own for the **tray** (its columns, max rows, row height and
-  gap), per-panel slot assignment and a layout reset.
+- **Settings panel** — the sliders button, organised into five collapsible groups:
+  **Grid** (columns, rows, row height, gap, labels under the icons, compact mode,
+  hiding the native “New Session” button), **Spacing** (the two insets, plus a
+  *Match top* chip when they differ), **Glow** (four presets — off, soft, standard,
+  strong — over the raw reach and brightness numbers), **Tray** (its columns, max
+  rows, row height and gap) and **Placement** (per-panel slot assignment), with a
+  layout reset in the footer. Each header shows the current values, so a closed
+  group still tells you where it stands, and the open/closed set is remembered per
+  browser in its own key — a layout reset leaves it alone.
 - **Compact mode** (default on). Outside edit mode the trailing empty rows are not
   drawn — otherwise a 2×5 grid occupies exactly the same 200px as the native list
   and the whole point is lost. Turn it off for a permanent X×Y canvas.
@@ -77,7 +82,8 @@ back. Measured in a live browser: the workspace region grew from 186px to 262px.
   brightness as the fill's **alpha** — the token is a 15%-alpha tint, and
   `rgb(from <token> r g b / calc(alpha × strength))` scales that alpha, so 400% is
   four times denser than the theme's own hover tint (opacity alone would cap at 15%).
-  Both sit under *Spacing* in the settings panel. Vertically the same
+  Both sit under *Glow* in the settings panel, with four presets (0px/0%,
+  4px/60%, 6px/100%, 10px/250%) on top of the raw numbers. Vertically the same
   row is pulled into a symmetric block: the root eats the row's 7px vertical padding
   and two structural rules drop the neighbours' extra margins in grid mode, leaving
   **4px above and 5px below** with New Session shown — and 5px/5px with it hidden,
@@ -181,7 +187,7 @@ account/quota widgets are left out of the frame.
 
 | Edit mode | Settings | Tray over the sidebar | Collapsed sidebar (rail) |
 |---|---|---|---|
-| <img src="docs/edit-mode.png" alt="Edit mode: draggable tiles with remove badges, dashed empty slots and resize handles" width="240"> | <img src="docs/settings.png" alt="Settings panel: columns, rows, row height, gap, labels, compact mode and per-panel slot assignment" width="420"> | <img src="docs/tray.png" alt="The panels tray opened over the sidebar: ten panel buttons in a four-column grid, with a count badge on the tray button and the workspace list still visible below" width="240"> | <img src="docs/rail.png" alt="Collapsed sidebar with the compact grid glyph among the native panel icons" width="240"> |
+| <img src="docs/edit-mode.png" alt="Edit mode: draggable tiles with remove badges, dashed empty slots and resize handles" width="240"> | <img src="docs/settings.png" alt="Settings panel: five collapsible groups — Grid, Spacing, Glow, Tray and Placement — each header carrying its current values, with the grid and placement groups open" width="420"> | <img src="docs/tray.png" alt="The panels tray opened over the sidebar: ten panel buttons in a four-column grid, with a count badge on the tray button and the workspace list still visible below" width="240"> | <img src="docs/rail.png" alt="Collapsed sidebar with the compact grid glyph among the native panel icons" width="240"> |
 
 ## Configuration
 
@@ -312,8 +318,8 @@ light and dark themes both work.
 ```sh
 npm install          # react + react-dom, only for the tests
 npm run check        # node --check on both halves
-npm test             # 34 tests: host half + client half (real React, SSR render)
-npm run verify:browser   # 74 checks in a real browser over CDP
+npm test             # 37 tests: host half + client half (real React, SSR render)
+npm run verify:browser   # 86 checks in a real browser over CDP
 ```
 
 The unit suite covers the default-export form the loader reads, the “no Harness
@@ -342,7 +348,7 @@ tray's life cycle while a panel is open (opened from the grid and from the tray,
 click inside the panel, and the exit that closes the tray), the two spacing numbers
 becoming real gaps (18/22 in the dialog → 18px/22px around the block), the hover glow
 box matching the block plus its reach (and the reach/brightness numbers applying), and
-the console. It prints 74 checks and writes screenshots. One of them, the workspace
+the console. It prints 86 checks and writes screenshots. One of them, the workspace
 region height, is environment-dependent: in a profile whose sidebar already carries
 many panels the region stays small, so a red line there is not a plugin failure.
 

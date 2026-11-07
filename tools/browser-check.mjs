@@ -24,6 +24,7 @@ import { join } from 'node:path'
 const SLOT = 'sidebar.panellist'
 const PANEL_ID = 'panels-grid'
 const STORE_KEY = 'dsh-panels-grid.v1'
+const UI_KEY = 'dsh-panels-grid.ui.v1'
 const PORT = Number(process.env.DSH_VERIFY_PORT ?? 9338)
 const OUT = process.env.DSH_VERIFY_OUT ?? join(tmpdir(), 'panels-grid-browser-check')
 const CHROME = process.env.DSH_VERIFY_CHROME ?? '/usr/bin/chromium'
@@ -624,6 +625,24 @@ try {
       title: modal.querySelector('.pg-modal-title')?.textContent ?? null,
     }
   })()`)
+  // Скриншот для доков: только модалка, без тостов харнесса и в двойном масштабе.
+  await evaluate(`(() => {
+    [...document.querySelectorAll('button')].forEach((node) => {
+      if (/Dismiss/i.test(node.textContent ?? '')) node.click()
+    })
+    return true
+  })()`)
+  await pause(300)
+  const modalClip = await evaluate(`(() => {
+    const modal = document.querySelector('.pg-modal')
+    if (!modal) return null
+    const rect = modal.getBoundingClientRect()
+    return { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) }
+  })()`)
+  if (modalClip !== null) {
+    const png = await send('Page.captureScreenshot', { format: 'png', clip: { ...modalClip, scale: 2 } })
+    writeFileSync(join(OUT, 'settings-modal.png'), Buffer.from(png.data, 'base64'))
+  }
   await shot('settings.png')
   check('панель настроек открылась', dialog.open === true)
   check('двенадцать числовых настроек', dialog.inputs === 12, dialog.inputs)
@@ -655,6 +674,123 @@ try {
   check('модалка влезает в окно, тело прокручивается',
     geometry.height <= geometry.viewport && geometry.scroll !== null,
     { height: geometry.height, viewport: geometry.viewport, scroll: geometry.scroll })
+
+  console.log('\n— панель настроек: группы —')
+  const groups = await evaluate(`(() => {
+    const modal = document.querySelector('.pg-modal')
+    if (!modal) return { open: false }
+    const nodes = [...modal.querySelectorAll('.pg-section')]
+    return {
+      open: true,
+      keys: nodes.map((node) => node.getAttribute('data-pg-section')),
+      expanded: nodes.map((node) => node.querySelector('.pg-section-head')?.getAttribute('aria-expanded') ?? null),
+      sums: nodes.map((node) => node.querySelector('.pg-section-sum')?.textContent ?? ''),
+      bodies: nodes.map((node) => {
+        const body = node.querySelector('.pg-section-body')
+        return body ? Math.round(body.getBoundingClientRect().height) : 0
+      }),
+    }
+  })()`)
+  check('пять групп: сетка, отступы, свечение, трей, размещение',
+    groups.open === true
+      && JSON.stringify(groups.keys) === JSON.stringify(['grid', 'spacing', 'glow', 'tray', 'placement']),
+    groups.keys)
+  check('каждая голова — кнопка со своим aria-expanded',
+    groups.expanded.length === 5 && groups.expanded.every((value) => value === 'true' || value === 'false'),
+    groups.expanded)
+  check('у каждой группы есть сводка значений',
+    groups.sums.length === 5 && groups.sums.every((value) => value.length > 0), groups.sums)
+  check('по умолчанию открыты сетка и размещение, остальные свёрнуты',
+    groups.bodies[0] > 0 && groups.bodies[1] === 0 && groups.bodies[2] === 0
+      && groups.bodies[3] === 0 && groups.bodies[4] > 0,
+    groups.bodies)
+
+  const toggled = await evaluate(`(() => {
+    const head = document.querySelector('[data-pg-section="glow"] .pg-section-head')
+    if (!head) return { ok: false }
+    const before = head.getAttribute('aria-expanded')
+    head.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
+    return { ok: true, before }
+  })()`)
+  await pause(350)
+  const expanded = await evaluate(`(() => {
+    const section = document.querySelector('[data-pg-section="glow"]')
+    if (!section) return { ok: false }
+    const body = section.querySelector('.pg-section-body')
+    return {
+      ok: true,
+      expanded: section.querySelector('.pg-section-head')?.getAttribute('aria-expanded'),
+      height: body ? Math.round(body.getBoundingClientRect().height) : 0,
+      stored: localStorage.getItem(${JSON.stringify(UI_KEY)}),
+    }
+  })()`)
+  check('клик по голове раскрывает группу',
+    toggled.ok === true && toggled.before === 'false' && expanded.expanded === 'true' && expanded.height > 0,
+    { before: toggled.before, after: expanded.expanded, height: expanded.height })
+  check('раскрытие записано в отдельный UI-ключ',
+    typeof expanded.stored === 'string' && expanded.stored.includes('"glow":true'), expanded.stored)
+
+  const preset = await evaluate(`(() => {
+    const chips = [...document.querySelectorAll('.pg-modal .pg-chip')]
+    const chip = document.querySelector('[data-pg-preset="strong"]')
+    if (!chip) return { ok: false, chips: chips.length }
+    chip.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
+    return { ok: true, chips: chips.length }
+  })()`)
+  await pause(400)
+  const presetState = await evaluate(`(() => {
+    const root = document.querySelector('[data-pg-root]')
+    const chips = [...document.querySelectorAll('[data-pg-preset]')].map((node) => ({
+      id: node.getAttribute('data-pg-preset'),
+      on: node.getAttribute('data-pg-on') === 'true',
+    }))
+    return {
+      pad: root ? getComputedStyle(root).getPropertyValue('--pg-glow-pad').trim() : null,
+      strength: root ? getComputedStyle(root).getPropertyValue('--pg-glow-strength').trim() : null,
+      chips,
+      stored: localStorage.getItem(${JSON.stringify(STORE_KEY)}),
+    }
+  })()`)
+  check('«Свечение» — четыре пресета', preset.ok === true && preset.chips === 4, preset)
+  check('пресет «Ярко» ставит охват 10px и яркость 250%',
+    presetState.pad === '10px' && presetState.strength === '2.5',
+    { pad: presetState.pad, strength: presetState.strength })
+  check('подсвечен ровно выбранный пресет',
+    presetState.chips.filter((chip) => chip.on).map((chip) => chip.id).join(',') === 'strong',
+    presetState.chips)
+  check('пресет ушёл в раскладку',
+    typeof presetState.stored === 'string'
+      && presetState.stored.includes('"glowPad":10') && presetState.stored.includes('"glowStrength":250'),
+    presetState.stored)
+
+  // Вернуть дефолтный пресет и свернуть группу: дальнейшие проверки рассчитывают на 6px/100%.
+  const restoredGlow = await evaluate(`(() => {
+    const chip = document.querySelector('[data-pg-preset="standard"]')
+    if (!chip) return { ok: false }
+    chip.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
+    return { ok: true }
+  })()`)
+  await pause(350)
+  const collapsed = await evaluate(`(() => {
+    const head = document.querySelector('[data-pg-section="glow"] .pg-section-head')
+    if (!head) return { ok: false }
+    head.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
+    const body = document.querySelector('[data-pg-section="glow"] .pg-section-body')
+    return { ok: true, height: body ? Math.round(body.getBoundingClientRect().height) : -1 }
+  })()`)
+  await pause(300)
+  const collapsedAfter = await evaluate(`(() => {
+    const body = document.querySelector('[data-pg-section="glow"] .pg-section-body')
+    return {
+      height: body ? Math.round(body.getBoundingClientRect().height) : -1,
+      hidden: body ? body.hasAttribute('hidden') : null,
+      pad: getComputedStyle(document.querySelector('[data-pg-root]')).getPropertyValue('--pg-glow-pad').trim(),
+    }
+  })()`)
+  check('повторный клик сворачивает группу обратно',
+    restoredGlow.ok === true && collapsedAfter.hidden === true && collapsedAfter.height === 0,
+    { hidden: collapsedAfter.hidden, height: collapsedAfter.height, first: collapsed })
+  check('дефолтный пресет вернул охват 6px', collapsedAfter.pad === '6px', collapsedAfter.pad)
 
   console.log('\n— трей: наполненность и своя сетка —')
   // Сжимаем сетку до 1×1 — в трей уезжает всё, кроме одной панели, и высота
@@ -938,6 +1074,7 @@ try {
 
   // Вернуть исходный порядок и выйти из edit-режима.
   await evaluate(`window.localStorage.removeItem(${JSON.stringify(STORE_KEY)})`)
+  await evaluate(`window.localStorage.removeItem(${JSON.stringify(UI_KEY)})`)
   await evaluate(`document.querySelector('[aria-label="Finish editing"], [aria-label="Завершить редактирование"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
   await pause(400)
   const restored = await evaluate(STATE)

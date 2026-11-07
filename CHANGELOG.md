@@ -44,6 +44,29 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Changed
 
+- **The settings panel is organised into five collapsible groups.** Twelve numbers
+  and three switches in one flat list had turned the dialog into a scroll hunt. It
+  now has **Grid** (columns, rows, row height, gap, the three switches), **Spacing**
+  (the two insets), **Glow** (presets over the two numbers), **Tray** (its four
+  numbers) and **Placement** (per-panel slot assignment). Grid and Placement open by
+  default, the rest start closed; every header carries the current values —
+  `2×5 · 34px`, `5 / 5 px`, `6px · 100%`, `1 in tray · 4×4`, `10 / 10 slots` — so a
+  closed group still tells you where it stands. Which groups are open lives in its
+  own `localStorage` key (`dsh-panels-grid.ui.v1`) and survives both page reloads and
+  *Reset layout*: UI state never mixes into the layout the host serves. Group headers
+  are real buttons (`aria-expanded`, `aria-controls`, Enter/Space) on sections named
+  by their own title, and the chevron sits in the dialog's padding gutter so titles
+  line up with the controls below them.
+
+- **Glow presets.** The **Glow** group opens with four chips — *Off* (0px/0%),
+  *Soft* (4px/60%), *Standard* (6px/100% — the default) and *Strong* (10px/250%) —
+  that set the reach and brightness pair in one click. The highlighted chip is
+  derived from the two numbers, so a preset can never disagree with them; the raw
+  fields stay underneath for fine tuning.
+
+- **Match top.** When the two insets differ, **Spacing** offers a *Match top* chip
+  that copies the upper value into the lower one — symmetric rhythm in one click.
+
 - **The tray now lives as long as the panel it opened.** Choosing a panel from the
   tray used to dismiss the tray at once, which made switching between panels a
   two-click dance. Now the panel opens in the main column and the tray stays open
@@ -124,6 +147,11 @@ All notable changes to this plugin are documented here. The format follows
   tray fields fall back to their defaults, and the old `unplaced*` keys are ignored.
 
 ### Fixed
+
+- **The settings dialog is opaque again.** Its background was the 95%-transparent
+  `bg-overlay` token, so the conversation behind it showed through the panel and read
+  as a rendering bug. It is now painted as `bg-overlay` over the opaque
+  `bg-layer-1` — the same pairing (and for the same reason) the tray panel uses.
 
 - **The hover glow has a reach and a brightness setting.** `glowPad` (0..16, default
   6) makes the glow extend that many pixels past the block on **all four sides** —
