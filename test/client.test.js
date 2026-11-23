@@ -305,44 +305,75 @@ test('бандл объявляет плагин и одну запись в sid
   assert.deepEqual(dicts.map((entry) => entry.locale), ['en', 'ru', 'zh'])
 })
 
-test('структурный CSS опирается только на тег nav, структуру и свой атрибут', () => {
+test('структурный CSS: строки списка скрываются по структуре, а не по тегу button', () => {
   const { registration } = setup()
   assert.equal(createdStyles.length, 1)
   const style = createdStyles[createdStyles.length - 1]
   assert.equal(style.attributes['data-plugin'], 'panels-grid')
   const css = style.textContent
-  assert.match(css, /nav:has\(> button \[data-pg-root="grid"\]\) > button:not\(:has\(\[data-pg-root="grid"\]\)\)\{display:none !important\}/)
-  assert.match(css,
-    /nav:has\(> button \[data-pg-root="grid"\]\) > button:has\(\[data-pg-root="grid"\]\)\{display:flex !important/,
-    'наша строка держит display сама: чужая запись может прятать кнопку со своим глифом')
-  assert.match(css, /nav:has\(> button \[data-pg-root="grid"\]\) > button:has\(\[data-pg-root="grid"\]\) > span:has\(\[data-pg-root="grid"\]\)/)
-  assert.match(css, /span:not\(:has\(\[data-pg-root="grid"\]\)\)\{display:none\}/, 'подпись строки списка скрыта')
+  assert.match(css, /nav:has\(\[data-pg-root="grid"\]\) > :not\(:has\(\[data-pg-root="grid"\]\)\)\{display:none !important\}/,
+    'прямой ребёнок списка без нашего маркера скрыт — будь то button (до 0.2.2) или div-обёртка строки (0.2.2)')
+  // Инвариант разметки 0.2.2: строка перестала быть прямым ребёнком nav, и
+  // правило скрытия не имеет права на это опираться — иначе оно молча не
+  // совпадает и в сайдбаре остаются дубли штатных строк.
+  assert.ok(!/nav:has\(> button/.test(css),
+    'скрытие нативных строк не опирается на button как на прямого ребёнка nav')
+  assert.ok(!/nav:has\(\[data-pg-root="grid"\]\) > button/.test(css),
+    'и не ищет нашу строку среди прямых детей nav по тегу button')
+  assert.match(css, /nav:has\(\[data-pg-root="grid"\]\) > :has\(\[data-pg-root="grid"\]\)\{display:flex !important;align-items:stretch;width:100%/,
+    'наша строка растягивается на 100% ширины списка (обёртка div 0.2.2 либо кнопка до неё)')
+  assert.match(css, /button:has\(\[data-pg-root="grid"\]\)\{display:flex !important;align-items:stretch;width:100%;padding-left:0;padding-right:0/,
+    'сама строка-кнопка — тоже на 100% и без боковых отступов (в 0.2.2 там 38px под кнопку «открепить»)')
+  assert.match(css, /button:has\(\[data-pg-root="grid"\]\) > span:has\(\[data-pg-root="grid"\]\)\{flex:1 1 auto;width:100%;min-width:0/,
+    'глиф нашей строки — на всю ширину строки')
+  assert.match(css, /button:has\(\[data-pg-root="grid"\]\) > span:not\(:has\(\[data-pg-root="grid"\]\)\)\{display:none\}/,
+    'подпись строки списка скрыта')
+  assert.match(css, /nav:has\(\[data-pg-root="grid"\]\) > :has\(\[data-pg-root="grid"\]\) > button:not\(:has\(\[data-pg-root="grid"\]\)\)\{display:none !important\}/,
+    'кнопка «открепить» рядом с нашей строкой погашена: сетка занимает строку целиком')
   assert.match(css,
     /div\[data-slot="sidebar"\]:has\(\[data-pg-root="grid"\]\[data-pg-hide-new="true"\]\) > div > button:has\(\+ nav\)\{display:none !important\}/,
-    'кнопка New Session гасится только по нашей настройке и только в сетке')
+    'кнопка New Session гасится только по нашей настройке и только в сетке (до 0.2.2)')
+  assert.match(css,
+    /div\[data-slot="sidebar"\]:has\(\[data-pg-root="grid"\]\[data-pg-hide-new="true"\]\) > div > div:has\(\+ div nav\)\{display:none !important\}/,
+    'с 0.2.2 New Session — это ряд div перед рядом со списком панелей')
   assert.ok(!css.includes('panelRow'), 'нельзя опираться на hashed-классы штатного сайдбара')
   assert.ok(!/hHd-|pI_x6G/.test(css), 'ни одного класса из чужих бандлов')
   assert.ok(typeof registration.component === 'function')
 })
 
-test('CSS: сетка съедает боковые поля строки списка, утилиты — 26×26', () => {
+test('CSS: блок сетки занимает внутреннюю ширину строки, утилиты — 26×26', () => {
   const { registration } = setup()
   const css = createdStyles[createdStyles.length - 1].textContent
   const root = css.match(/\.pg-root\{[^}]*\}/)
   assert.ok(root, 'нет правила .pg-root')
-  assert.match(root[0], /margin:calc\(-7px - var\(--pg-lift,0px\)\) -12px calc\(var\(--pg-inset-bottom,5px\) - 12px\)/,
-    'сетка выходит в поля навигации, в padding строки, приподнимается на измеренный --pg-lift и держит настраиваемый нижний отступ')
-  assert.match(root[0], /width:calc\(100% \+ 24px\)/, 'ширина компенсирует отрицательные поля')
-  assert.match(css, /nav:has\(> button \[data-pg-root="grid"\]\)\{margin-bottom:0\}/,
+  assert.match(root[0], /width:100%/, 'наша сетка — ровно внутренняя ширина строки')
+  assert.ok(!/calc\(100% \+ 24px\)/.test(root[0]),
+    'компенсации полей навигации больше нет: с 0.2.2 ширину отдаёт сама строка')
+  assert.match(root[0], /margin:calc\(-7px - var\(--pg-lift,0px\)\) 0 calc\(var\(--pg-inset-bottom,5px\) - 12px\)/,
+    'сетка съедает вертикальный padding строки, приподнимается на измеренный --pg-lift и держит настраиваемый нижний отступ')
+  assert.match(css, /nav:has\(\[data-pg-root="grid"\]\)\{margin-bottom:0\}/,
     'воздух под списком панелей убирается только в режиме сетки')
-  assert.match(css,
-    /div\[data-slot="sidebar"\]:has\(\[data-pg-root="grid"\]\) > div > button:has\(\+ nav\)\{margin-bottom:4px/,
-    'поле под кнопкой New Session ужимается до 4px — столько же, сколько внизу')
   assert.match(css, /\.pg-controls\{[^}]*gap:4px/)
   assert.match(css, /\.pg-btn\{[^}]*width:26px;height:26px/, 'утилиты крупнее прежних 20×20')
   assert.match(css, /\.pg-tray-head \.pg-btn,\.pg-modal-head \.pg-btn\{[^}]*width:20px;height:20px/,
     'крестики в шапках панелей остаются компактными')
   assert.ok(typeof registration.component === 'function')
+})
+
+test('замеры видят разметку 0.2.2: список — это nav, ширина — clientWidth сетки', () => {
+  const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+  // С 0.2.2 у строки появилась обёртка `div`, поэтому «родитель кнопки» — уже
+  // не список панелей: и подъём блока, и трей обязаны искать именно `nav`.
+  assert.match(source, /node\.closest\('nav'\)/, 'подъём блока ищет список как nav')
+  assert.match(source, /anchor\.closest\('nav'\)/, 'трей мерит ширину по списку панелей, а не по обёртке строки')
+  assert.match(source, /closest\('\[data-slot="sidebar"\]'\)/,
+    'сосед сверху ищется по цепочке предков внутри слота сайдбара, а не по одному previousElementSibling')
+  assert.match(source, /function neighbourAbove\(/, 'поиск соседа сверху вынесен в функцию')
+  assert.match(source, /function clipTopOf\(/, 'подъём ограничен верхом прокручиваемой секции')
+  assert.match(source, /naturalTop - clipTop/, 'подъём не заходит за верхний край своей прокрутки')
+  assert.match(source, /node\.clientWidth/, 'ширина трака меряется по clientWidth узла сетки')
+  assert.match(source, /new ResizeObserver\(measure\)/, 'смена ширины сайдбара пересчитывает траки')
+  assert.match(source, /setProperty\('--pg-lift'/, 'подъём пишется CSS-переменной на корень')
 })
 
 test('CSS трея: fixed-панель поверх сайдбара без заданной высоты, свой grid', () => {

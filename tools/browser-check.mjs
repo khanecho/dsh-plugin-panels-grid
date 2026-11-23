@@ -112,6 +112,12 @@ const shot = async (name) => {
   writeFileSync(join(OUT, name), Buffer.from(result.data, 'base64'))
 }
 
+/**
+ * Строка «New Session»: с 0.2.2 это ряд `div` перед рядом, в котором живёт
+ * список панелей (до 0.2.2 — кнопка прямо перед `nav`).
+ */
+const NEW_SESSION_ROW = `document.querySelector('div[data-slot="sidebar"] > div > div:has(+ div nav), div[data-slot="sidebar"] > div > button:has(+ nav)')`
+
 /** Снять состояние сетки из DOM. */
 const STATE = `(() => {
   const root = document.querySelector('[data-pg-root]')
@@ -119,9 +125,18 @@ const STATE = `(() => {
   const mode = root.getAttribute('data-pg-root')
   const grid = root.querySelector('.pg-grid')
   const row = root.closest('button')
-  const nav = row ? row.parentElement : null
+  // С 0.2.2 у строки появилась обёртка div: родитель кнопки — уже не список.
+  const nav = root.closest('nav')
   const region = nav ? nav.nextElementSibling : null
   const children = nav ? [...nav.children] : []
+  const tiles = [...root.querySelectorAll('[data-pg-tile]')].map((node) => ({
+    id: node.getAttribute('data-pg-tile'),
+    svg: node.querySelectorAll('svg').length,
+    monogram: node.querySelector('.pg-mono') !== null,
+    active: node.getAttribute('data-pg-active') === 'true',
+  }))
+  const trayToggle = root.querySelector('[data-pg-tray-toggle]')
+  const trayCount = Number(trayToggle ? trayToggle.getAttribute('data-pg-count') : 0)
   return {
     present: true,
     mode,
@@ -146,16 +161,13 @@ const STATE = `(() => {
       return { left: Math.round(box.left), right: Math.round(box.right), width: Math.round(box.width) }
     })(),
     regionHeight: region ? Math.round(region.getBoundingClientRect().height) : null,
-    tiles: [...root.querySelectorAll('[data-pg-tile]')].map((node) => ({
-      id: node.getAttribute('data-pg-tile'),
-      svg: node.querySelectorAll('svg').length,
-      monogram: node.querySelector('.pg-mono') !== null,
-      active: node.getAttribute('data-pg-active') === 'true',
-    })),
+    tiles,
     empties: root.querySelectorAll('[data-pg-empty]').length,
-    panels: children.length - 1,
-    trayToggle: !!root.querySelector('[data-pg-tray-toggle]'),
-    trayCount: Number(root.querySelector('[data-pg-tray-toggle]')?.getAttribute('data-pg-count') ?? 0),
+    // Число панелей — по своим же данным: плитки + счётчик трея. Дети nav
+    // для этого больше не годятся: с 0.2.2 там ещё обёртки строк и кнопка «ещё».
+    panels: tiles.length + (isFinite(trayCount) ? trayCount : 0),
+    trayToggle: !!trayToggle,
+    trayCount: isFinite(trayCount) ? trayCount : 0,
     controls: [...root.querySelectorAll('.pg-btn')].map((node) => node.getAttribute('aria-label')),
     // Геометрия кнопок шапки: чужой плагин с тем же префиксом класса
     // (padding 0 12px при ширине 20px) схлопывал глиф до нуля — иконки пропадали.
@@ -175,29 +187,27 @@ const STATE = `(() => {
     // Вертикальный воздух вокруг блока сетки: сосед сверху (шапка или кнопка
     // New Session) и пилюля Tasks снизу. Оба зазора обязаны быть одинаковыми.
     vertical: (() => {
-      // Нижняя видимая граница блока: у сплошной плашки — своя, у прозрачной —
-      // самый нижний видимый потомок (пустой padding шапки тоже «воздух»).
-      const visibleBottom = (node, depth = 0) => {
-        const rect = node.getBoundingClientRect()
-        if (!(rect.height > 0) && !(rect.width > 0)) return null
-        const style = getComputedStyle(node)
-        const solid = style.backgroundColor !== 'rgba(0, 0, 0, 0)'
-          || parseFloat(style.borderBottomWidth) > 0
-        if (solid || depth > 4 || node.children.length === 0) return rect.bottom
-        let bottom = null
-        for (const child of node.children) {
-          const childBottom = visibleBottom(child, depth + 1)
-          if (childBottom !== null && (bottom === null || childBottom > bottom)) bottom = childBottom
-        }
-        return bottom === null ? rect.bottom : Math.min(bottom, rect.bottom)
+      // Сосед сверху: до 0.2.2 — предыдущий элемент самого nav, с 0.2.2 —
+      // первый непустой предыдущий элемент по цепочке предков (список панелей
+      // лежит в секции прокрутки). Выше слота сайдбара не поднимаемся.
+      const nav = row ? row.closest('nav') : null
+      const scope = nav ? nav.closest('[data-slot="sidebar"]') : null
+      let prev = null
+      let level = nav
+      while (level !== null && prev === null) {
+        let candidate = level.previousElementSibling
+        while (candidate !== null && candidate.getBoundingClientRect().height === 0
+          && candidate.getBoundingClientRect().width === 0) candidate = candidate.previousElementSibling
+        if (candidate !== null) prev = candidate
+        else if (level === scope || level.parentElement === null) break
+        else level = level.parentElement
       }
-      const nav = row ? row.parentElement : null
-      let prev = nav ? nav.previousElementSibling : null
-      while (prev !== null && prev.getBoundingClientRect().height === 0
-        && prev.getBoundingClientRect().width === 0) prev = prev.previousElementSibling
       const pill = [...document.querySelectorAll('button')]
         .find((node) => (node.innerText || '').trim() === 'Tasks') ?? null
-      const aboveBottom = prev === null ? null : visibleBottom(prev)
+      // Меряем от нижней границы КОРОБКИ соседа: с 0.2.2 список живёт в
+      // прокручиваемой секции, и поднять блок в пустой padding шапки нельзя —
+      // верх секции обрезал бы верхний ряд плиток.
+      const aboveBottom = prev === null ? null : prev.getBoundingClientRect().bottom
       return {
         above: aboveBottom === null ? null : Math.round(root.getBoundingClientRect().top - aboveBottom),
         below: pill === null ? null : Math.round(pill.getBoundingClientRect().top - root.getBoundingClientRect().bottom),
@@ -319,10 +329,10 @@ try {
       && wide.vertical.below >= 2 && wide.vertical.below <= 8
       && Math.abs(wide.vertical.above - wide.vertical.below) <= 2,
     wide.vertical)
-  check('сетка отступает от краёв сайдбара по 10px с каждой стороны',
+  check('сетка отступает от краёв сайдбара примерно по 10px с каждой стороны',
     wide.sidebarBox !== null
-      && wide.rootBox.left - wide.sidebarBox.left === 10
-      && wide.sidebarBox.right - wide.rootBox.right === 10,
+      && Math.abs(wide.rootBox.left - wide.sidebarBox.left - 10) <= 1
+      && Math.abs(wide.sidebarBox.right - wide.rootBox.right - 10) <= 1,
     { root: wide.rootBox, sidebar: wide.sidebarBox })
   check('кнопки шапки (edit, settings, трей) держат размер 26×26 без отступов',
     wide.controlBoxes.length === 3 && wide.controlBoxes.every((box) =>
@@ -388,8 +398,7 @@ try {
       && hovered.glowTop === -hovered.pad
       && hovered.glowRadius !== '0px'
       && hovered.strength === '1'
-      && Math.abs(hovered.fillAlpha - 0.15) < 0.02
-      && hovered.rootWidth > hovered.rowWidth,
+      && Math.abs(hovered.fillAlpha - 0.15) < 0.02,
     hovered)
   check('без наведения свечение погашено', unhovered.glowOpacity < 0.1, unhovered)
 
@@ -826,10 +835,11 @@ try {
   check('в трее все не поместившиеся панели',
     trayBig.open === true && trayBig.items === narrow.trayCount && trayBig.ids.length === trayBig.items,
     { items: trayBig.items, count: narrow.trayCount, ids: trayBig.ids })
+  const trayRowsBig = Math.ceil(trayBig.items / 4)
   check('свой grid трея: 4 колонки целыми траками, ряды по содержимому',
     trayBig.cols === 4 && trayBig.fractionalTracks === false
-      && trayBig.gridHeight === 3 * 30 + 2 * 4,
-    { cols: trayBig.cols, fractional: trayBig.fractionalTracks, gridHeight: trayBig.gridHeight })
+      && trayBig.gridHeight === trayRowsBig * 30 + (trayRowsBig - 1) * 4,
+    { cols: trayBig.cols, fractional: trayBig.fractionalTracks, gridHeight: trayBig.gridHeight, rows: trayRowsBig })
   check('высота трея выросла вслед за наполненностью',
     traySmall.open === true && trayBig.height > traySmall.height,
     { small: traySmall.height, big: trayBig.height })
@@ -859,8 +869,13 @@ try {
   const insetGaps = await evaluate(STATE)
   const insetStored = await evaluate(`window.localStorage.getItem(${JSON.stringify(STORE_KEY)})`)
   await shot('insets.png')
+  // Верхний зазор мерится от коробки соседа сверху, поэтому 18 достижимы и как
+  // подъём, и как опускание (список панелей уступает место секции прокрутки).
+  // Допуск ±1px — округление дробных коробок ядра.
   check('настройка отступов: 18 сверху и 22 снизу становятся реальными зазорами',
-    insetsApplied.ok === true && insetGaps.vertical.above === 18 && insetGaps.vertical.below === 22,
+    insetsApplied.ok === true
+      && Math.abs(insetGaps.vertical.above - 18) <= 1
+      && Math.abs(insetGaps.vertical.below - 22) <= 1,
     { applied: insetsApplied, vertical: insetGaps.vertical })
   check('отступы сохранены в раскладке',
     typeof insetStored === 'string' && insetStored.includes('"insetTop":18')
@@ -922,9 +937,11 @@ try {
   const trayWide = await evaluate(TRAY_STATE)
   await shot('tray-6-cols.png')
   const storedTray = await evaluate(`window.localStorage.getItem(${JSON.stringify(STORE_KEY)})`)
-  check('tray grid настраивается: 6 колонок — 2 ряда',
-    colsSix.ok === true && trayWide.cols === 6 && trayWide.gridHeight === 2 * 30 + 4,
-    { cols: trayWide.cols, gridHeight: trayWide.gridHeight })
+  const trayRowsSix = Math.ceil(trayWide.items / 6)
+  check('tray grid настраивается: 6 колонок — рядов ровно по содержимому',
+    colsSix.ok === true && trayWide.cols === 6
+      && trayWide.gridHeight === trayRowsSix * 30 + (trayRowsSix - 1) * 4,
+    { cols: trayWide.cols, gridHeight: trayWide.gridHeight, rows: trayRowsSix, items: trayWide.items })
   check('панель стала ниже: высота идёт за содержимым', trayWide.height < trayBig.height,
     { six: trayWide.height, four: trayBig.height })
   check('настройка сетки трея сохранена',
@@ -1037,7 +1054,7 @@ try {
   const hidden = await evaluate(`(() => {
     const modal = document.querySelector('.pg-modal')
     const switches = modal ? modal.querySelectorAll('[role="switch"]') : []
-    const button = document.querySelector('div[data-slot="sidebar"] > div > button')
+    const button = ${NEW_SESSION_ROW}
     return {
       checked: switches[2] ? switches[2].getAttribute('aria-checked') : null,
       display: button ? getComputedStyle(button).display : null,
@@ -1063,7 +1080,7 @@ try {
   await evaluate(clickThirdSwitch)
   await pause(400)
   const restoredButton = await evaluate(`(() => {
-    const button = document.querySelector('div[data-slot="sidebar"] > div > button')
+    const button = ${NEW_SESSION_ROW}
     return button ? getComputedStyle(button).display : null
   })()`)
   check('выключение возвращает кнопку на место', restoredButton !== null && restoredButton !== 'none', restoredButton)
@@ -1099,7 +1116,7 @@ try {
   // скрытых чатов). Поэтому сверяем не «видны все», а «видимость не меняется,
   // если выключить нашу таблицу».
   const railOwn = await evaluate(`(() => {
-    const nav = document.querySelector('[data-pg-root]').closest('button').parentElement
+    const nav = document.querySelector('[data-pg-root]').closest('nav')
     const read = () => [...nav.children].map((node) => getComputedStyle(node).display !== 'none')
     const before = read()
     const style = document.querySelector('style[data-plugin="panels-grid"]')

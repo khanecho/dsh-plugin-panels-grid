@@ -6,6 +6,8 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-11-23
+
 ### Added
 
 - **Configurable spacing above and below the grid block.** The settings panel grew a
@@ -148,6 +150,34 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Fixed
 
+- **Sidebar rows were duplicated and the grid stuck at 183px after the 0.2.2 core
+  upgrade.** Harness 0.2.2 wrapped every panel row in a `div` and put an *unpin*
+  button beside it (`nav > div.panelEntry > button.panelRow` + `button.panelUnpin`),
+  so the structural rules that assumed `nav > button` silently stopped matching: every
+  native row stayed visible next to the grid, and the grid itself only got the glyph's
+  content width. The rules are now written from **our own marker**, not from the tag:
+  a direct child of `nav` that does **not** contain `[data-pg-root="grid"]` is hidden,
+  the one that does contain it is stretched to `width:100%`, the row button loses its
+  horizontal padding (38px on the right belonged to the unpin button) and the unpin
+  button inside our row is hidden too. Measured live on a 264px list: the row goes from
+  183px to **259px**, the grid from 151px to **227px** (tracks 27px → **42px**).
+- The grid glyph span is now `flex:1 1 auto; width:100%; min-width:0`, and the grid root
+  is `width:100%` without the old `margin:0 -12px` / `width:calc(100% + 24px)`
+  compensation — 0.2.2 hands the full width to the row itself.
+- **The measurement code follows the new markup.** The spacing lift and the tray anchor
+  look the panel list up as `nav` (was `row.parentElement`, which 0.2.2 turns into the
+  row wrapper), the neighbour above the list is found by walking ancestors inside the
+  `data-slot="sidebar"` slot, and the lift is capped at the top of the list's own scroll
+  container: since 0.2.2 the list lives in an `overflow-y:auto` section, and a block
+  lifted above that edge would be clipped. The upper spacing is measured from the
+  neighbour's **box** (the old "eat the header's empty padding" trick cannot work inside
+  a scrollport), and a **negative** lift lets *Above the grid* push the block down when
+  the wanted gap is larger than the natural one — so both spacing numbers keep working.
+- **The New Session toggle works again.** 0.2.2 keeps that row as `div > div > button`
+  in front of the section that holds `nav`, so the old `div > button:has(+ nav)` rule
+  never matched. Both layouts are covered by the rule now.
+- `npm run verify:browser` reads the same structure (list as `nav`, the New Session row,
+  box-based spacing) and tolerates 1px rounding of the new geometry.
 - **The settings dialog is opaque again.** Its background was the 95%-transparent
   `bg-overlay` token, so the conversation behind it showed through the panel and read
   as a rendering bug. It is now painted as `bg-overlay` over the opaque
@@ -210,8 +240,12 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Notes
 
-- Verified live against DeepSeek Harness 0.2.1-rc.2: **34 unit tests** and **74 live
-  checks** in headless chromium over CDP. The tray checks cover the button badge, the
+- Verified live against DeepSeek Harness 0.2.2-rc.5: **38 unit tests** and **86 live
+  checks** in headless chromium over CDP. Since the sidebar markup fix the live run reads
+  the 0.2.2 structure (the panel list as `nav`, the New Session row as a `div`, spacing
+  from the neighbour's box) and takes the panel count from the plugin's own tiles plus
+  the tray badge, so a profile with a different number of panels no longer fails the tray
+  checks. The tray checks cover the button badge, the
   fixed panel staying inside the sidebar bounds and under its own row, the panel not
   covering the whole sidebar, the height growing from one tray item to ten, the same
   ten items getting shorter at six columns instead of four, all four close paths,
@@ -307,7 +341,8 @@ First public release.
 - Verified against DeepSeek Harness 0.2.0-rc.2: 23 unit tests and 24 live checks
   in headless chromium over CDP.
 
-[Unreleased]: https://github.com/khanecho/dsh-plugin-panels-grid/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/khanecho/dsh-plugin-panels-grid/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/khanecho/dsh-plugin-panels-grid/releases/tag/v0.3.1
 [0.3.0]: https://github.com/khanecho/dsh-plugin-panels-grid/releases/tag/v0.3.0
 [0.2.0]: https://github.com/khanecho/dsh-plugin-panels-grid/releases/tag/v0.2.0
 [0.1.0]: https://github.com/khanecho/dsh-plugin-panels-grid/releases/tag/v0.1.0

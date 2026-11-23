@@ -67,10 +67,13 @@ back. Measured in a live browser: the workspace region grew from 186px to 262px.
   **it has no set height**: the panel is header plus grid rows, so it grows and
   shrinks with its content and only stops at the window edge. The rest of the
   sidebar stays visible around it instead of being covered by a modal sheet.
-- **The grid uses the full sidebar width and its own rhythm.** The shell's panel row comes with 12px of
-  navigation margin on each side; the grid root pulls that back (`margin: 0 -12px;
-  width: calc(100% + 24px)`), so the block sits 10px from both sidebar edges instead
-  of 22px and the tiles are ~10% wider. Column widths are **whole pixels** — the
+- **The grid uses the full sidebar width and its own rhythm.** Since Harness 0.2.2
+  the panel row hands its whole inner width to the glyph, so the grid root is a plain
+  `width: 100%` (the old `margin: 0 -12px; width: calc(100% + 24px)` compensation is
+  gone) and our row drops the row button's horizontal padding — 38px of it on the
+  right belonged to the new *unpin* button. The block sits 10px from both sidebar
+  edges and fills the row: 259px of a 264px list, where the content-sized glyph used
+  to get 183px. Column widths are **whole pixels** — the
   grid measures itself and sets `repeat(N, 112px)` — because `1fr` tracks on a
   fractional sidebar width are fractional too, and the browser then snaps each tile
   edge on its own: the gaps come out 4px / 5px and read as uneven. The three utility
@@ -237,7 +240,7 @@ ignored.
 ## How it works
 
 The Harness shell owns the panel buttons, so the interesting part is *what a
-plugin is allowed to do here*. Verified against DeepSeek Harness 0.2.1-rc.2:
+plugin is allowed to do here*. Verified against DeepSeek Harness 0.2.2-rc.5:
 
 1. **Our own entry, nobody else's touched.** `sidebar.panellist` is a `list` slot:
    a cell is an `id`, and the winner of a cell is the entry with the lower
@@ -257,19 +260,23 @@ plugin is allowed to do here*. Verified against DeepSeek Harness 0.2.1-rc.2:
    width — a 10px inset on both sides, and 12px more for the tiles. Nothing clips it:
    the row, the list and the list's parent are all `overflow: visible`; only the
    sidebar column clips, and the inset stays inside it.
-3. **Hiding the native rows** is four structural CSS rules anchored on our own
-   attribute:
+3. **Hiding the native rows** is a handful of structural CSS rules anchored on our
+   own attribute:
 
    ```css
-   nav:has(> button [data-pg-root="grid"]) > button:not(:has([data-pg-root="grid"])){display:none!important}
-   nav:has(> button [data-pg-root="grid"]) > button:has([data-pg-root="grid"]){align-items:stretch}
-   nav:has(> button [data-pg-root="grid"]) > button:has([data-pg-root="grid"]) > span:has([data-pg-root="grid"]){flex:1 1 auto;width:100%;min-width:0}
+   nav:has([data-pg-root="grid"]) > :not(:has([data-pg-root="grid"])){display:none!important}
+   nav:has([data-pg-root="grid"]) > :has([data-pg-root="grid"]){display:flex;align-items:stretch;width:100%;min-width:0}
+   nav:has([data-pg-root="grid"]) button:has([data-pg-root="grid"]){width:100%;padding-left:0;padding-right:0}
+   nav:has([data-pg-root="grid"]) button:has([data-pg-root="grid"]) > span:has([data-pg-root="grid"]){flex:1 1 auto;width:100%;min-width:0}
    ```
 
-   Only the `nav` tag, the “row button is a direct child of the list” structure
-   and our own attribute are used — no hashed CSS-module class names and no other
-   plugin's identifiers. If the shell changes that markup the rule stops matching
-   and the native rows reappear next to the grid: a visible degradation, not a
+   Only the `nav` tag, the “direct child of the list without our marker is hidden,
+   the one with the marker is stretched” structure and our own attribute are used —
+   no hashed CSS-module class names and no other plugin's identifiers. The rule must
+   not assume `button` is that direct child: up to 0.2.1 it was, since 0.2.2 the row
+   is `nav > div.panelEntry > button.panelRow` with an *unpin* button beside it. If
+   the shell changes that markup again the rule stops matching and the native rows
+   reappear next to the grid: a visible degradation, not a
    breakage. The rail uses a different marker (`data-pg-root="rail"`), so the
    rules do not apply there and the rail stays native.
 
@@ -363,7 +370,7 @@ CI runs `check` and `test` on Node 22 and 24
 
 ## Compatibility and limitations
 
-- Tested against DeepSeek Harness **0.2.1-rc.2**. The extension points used are
+- Tested against DeepSeek Harness **0.2.2-rc.5**. The extension points used are
   the public ones: the `sidebar.panellist` list slot,
   `ctx.slots.entriesOfSlot`/`subscribe`, `ctx.layout.selectPanel`,
   `ctx.layout.panelInfo` (the live `activePanelId` behind the toggle), the client
