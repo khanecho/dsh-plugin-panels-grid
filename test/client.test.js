@@ -773,7 +773,8 @@ test('панель настроек — пять групп со сводкам�
   assert.deepEqual(order, ['grid', 'spacing', 'glow', 'tray', 'placement'],
     'порядок групп: сетка → отступы → свечение → трей → размещение')
   assert.equal((html.match(/aria-expanded=/g) ?? []).length, 5, 'у каждой группы своя ручка раскрытия')
-  assert.equal((html.match(/role="switch"/g) ?? []).length, 3, 'подписи, пустые ряды и New Session')
+  assert.equal((html.match(/role="switch"/g) ?? []).length, 4,
+    'подписи, пустые ряды, New Session и прижатие сетки')
   assert.equal((html.match(/class="pg-input"/g) ?? []).length, 12,
     '2×2 в сетке, два отступа, охват и яркость свечения, четыре настройки трея')
   assert.equal((html.match(/class="pg-section-body"/g) ?? []).length, 5)
@@ -785,6 +786,8 @@ test('панель настроек — пять групп со сводкам�
   assert.match(html, />Placement</)
   assert.match(html, /pg-section-sum">3 \/ 10 slots</, 'размещение считает занятые слоты')
   assert.match(html, /pg-section-sum">0 in tray · 4×4</, 'трей показывает счётчик и свою сетку')
+  assert.match(html, />Keep the grid in place</, 'прижатие сетки — переключатель в группе «Сетка»')
+  assert.match(html, /DeepSeek Harness scrolls the panel list away/, 'и пояснение к нему')
   assert.match(html, /Above the grid \(px\)/, 'у отступов своя категория настроек')
   assert.match(html, /Below the grid \(px\)/)
   assert.match(html, /Hover glow reach \(px\)/, 'охват свечения настраивается')
@@ -902,4 +905,101 @@ test('настройка «убрать New Session» ставит свой ат
   off.exports.apply(offFake.ctx)
   const plain = renderGrid(offFake.registrations[0].component, { panels: THREE_PANELS })
   assert.ok(!plain.includes('data-pg-hide-new'), 'по умолчанию кнопка на месте')
+})
+
+test('CSS прижатия: секция не переполняется, отсчёт 100cqh переносится на регион', () => {
+  setup()
+  const css = createdStyles[createdStyles.length - 1].textContent
+  // Три правила опираются на публичный крючок ядра и наш собственный атрибут:
+  // hashed-классов секции здесь быть не может, иначе правило молча не совпадёт.
+  assert.match(css,
+    /\[data-sidebar-scrollport\]:has\(> nav \[data-pg-pin="true"\]\)\{grid-template-rows:0 max-content 0 max-content\}/,
+    'зазоры ядра (8px и 2px вокруг навигации) снимаются в режиме прижатия')
+  assert.match(css,
+    /\[data-sidebar-scrollport\]:has\(> nav \[data-pg-pin="true"\]\) > nav\{box-sizing:border-box;height:var\(--pg-grid-extent,auto\)\}/,
+    'список панелей растягивается на занятую полосу, а без переменной остаётся auto')
+  assert.match(css,
+    /\[data-sidebar-scrollport\]:has\(> nav \[data-pg-pin="true"\]\) > :not\(nav\)\{height:calc\(100cqh - var\(--pg-grid-extent,0px\)\);container-type:size\}/,
+    'регион workspace\'ов забирает остаток секции и становится точкой отсчёта cqh')
+  const pinRules = css.split('\n').filter((line) => line.includes('data-pg-pin="true"'))
+  assert.equal(pinRules.length, 3, 'правил прижатия ровно три')
+  assert.ok(pinRules.every((line) => line.includes('data-sidebar-scrollport')),
+    'все правила прижатия висят на публичном атрибуте секции прокрутки')
+  assert.ok(!/hHd-|pI_x6G|regionArea|scrollArea/.test(css),
+    'ни одного hashed-класса: только публичный атрибут секции и тег nav')
+})
+
+test('прижатие читается по замеру: секция ищется крючком ядра, полоса — по коробке сетки', () => {
+  const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+  assert.match(source, /data-sidebar-scrollport/, 'секция прокрутки опознаётся публичным атрибутом ядра')
+  assert.match(source, /function scrollportOf\(/, 'поиск секции вынесен в функцию')
+  assert.match(source, /function gridBand\(/, 'полоса сетки меряется отдельно')
+  assert.match(source, /rootRect\.bottom \+ air - scrollerRect\.top/,
+    'полоса идёт от верха секции до низа коробки сетки плюс воздух под ней')
+  assert.match(source, /var air = inset - padding/,
+    'воздух — это insetBottom сверх нижнего padding строки, который разметка уже оставляет')
+  assert.match(source, /closest\('button'\)/,
+    'нижний padding берётся у настоящей строки-кнопки, а не константой')
+  assert.match(source, /if \(!isFinite\(air\) \|\| air < 0\) air = 0/,
+    'отрицательный воздух не заводит регион workspace\'ов на сетку')
+  assert.match(source, /found\.scroller\.scrollTop = 0/,
+    'перед включением сдвиг прокрутки снимается: полоса меряется в координатах содержимого')
+  assert.match(source, /scroller\.style\.setProperty\('--pg-grid-extent'/, 'полоса пишется переменной на секцию')
+  assert.match(source, /scroller\.style\.removeProperty\('--pg-grid-extent'\)/, 'и снимается, когда режим не нужен')
+  assert.match(source, /MIN_REGION/, 'есть порог остатка для списка workspace\'ов')
+  assert.match(source, /scroller\.clientHeight \|\| 0\) - MIN_REGION/, 'порог сравнивается с реальной высотой секции')
+  // SSR и первый кадр: атрибут ставится только после живого замера, поэтому
+  // статическая разметка обязана остаться без него.
+  const { registration } = setup(THREE_PANELS)
+  const html = renderGrid(registration.component, { panels: THREE_PANELS })
+  assert.ok(!html.includes('data-pg-pin'), 'в SSR режима прижатия нет: он включается живым замером')
+  assert.match(html, /data-pg-root="grid"/, 'режим сетки при этом на месте')
+})
+
+test('настройка прижатия пишется в раскладку и localStorage', () => {
+  const harness = reactHarness()
+  const bundle = loadBundle({ react: harness.react, reactDom: { createPortal: (node) => node } })
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  const Grid = fake.registrations[0].component
+  const en = fake.dicts.find((entry) => entry.locale === 'en').dict
+
+  harness.set(4, true) // settingsOpen
+  harness.reset()
+  renderGrid(Grid, { panels: THREE_PANELS, pgT: (key) => en[key] ?? key })
+
+  const row = findElement(harness, (props) => props.label === 'Keep the grid in place'
+    && typeof props.onChange === 'function')
+  assert.ok(row, 'в настройках нет строки прижатия')
+  assert.equal(row.props.value, true, 'по умолчанию сетка прижата')
+  row.props.onChange(false)
+
+  assert.equal(harness.get(1).pinGrid, false, 'выключение попало в раскладку')
+  assert.match(bundle.localStorage.getItem(STORE_KEY), /"pinGrid":false/, 'и записано в localStorage')
+})
+
+test('старая раскладка без pinGrid остаётся прижатой', () => {
+  // Обратная совместимость: у раскладок до 0.4.0 поля нет, и оно обязано
+  // включиться дефолтом, а не выключиться «нечислом».
+  const legacy = JSON.stringify({
+    v: 1, cols: 2, rows: 2, cell: 34, gap: 4, showLabels: false, compact: true,
+    hideNewSession: false, slots: [], pool: [],
+  })
+  const bundle = loadBundle()
+  bundle.localStorage.setItem(STORE_KEY, legacy)
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  const html = renderGrid(fake.registrations[0].component, { panels: THREE_PANELS })
+  assert.ok(!html.includes('data-pg-pin'), 'атрибут всё равно появляется только после замера')
+
+  const off = JSON.stringify({
+    v: 1, cols: 2, rows: 2, cell: 34, gap: 4, showLabels: false, compact: true,
+    hideNewSession: false, pinGrid: false, slots: [], pool: [],
+  })
+  const strict = loadBundle()
+  strict.localStorage.setItem(STORE_KEY, off)
+  const again = fakeClientCtx(entriesOf(THREE_PANELS))
+  strict.exports.apply(again.ctx)
+  const html2 = renderGrid(again.registrations[0].component, { panels: THREE_PANELS })
+  assert.ok(!html2.includes('data-pg-pin'), 'выключенная настройка режим не включает')
 })

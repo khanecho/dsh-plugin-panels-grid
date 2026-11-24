@@ -6,6 +6,42 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The grid no longer scrolls out of sight.** Since the 0.2.2 sidebar the panel
+  list and the workspace region are two rows of *one* scroll viewport, and the
+  workspace section sizes itself as `100cqh` of the section's container — so the
+  rows added up to the viewport height *plus the navigation*, and a filled grid
+  overflowed the section and scrolled itself away just to show the workspace list
+  in full. A new switch — *Keep the grid in place*, the fourth one in the **Grid**
+  group, on by default (`pinGrid`, also a fresh-layout default in the composition
+  entry) — removes the reason to scroll rather than switching scrolling off: the
+  shell's two spacer rows are zeroed, the grid's row takes exactly the band the
+  block occupies (`--pg-grid-extent`, measured from the block's own box and written
+  in a `ref` callback so it lands in the first frame), and the workspace region
+  takes the rest of the column as `calc(100cqh - band)` with `container-type: size`
+  on itself. That last part is what makes it compose: **the cq origin moves from
+  the section to the region**, so nested sections — the shell's workspace browser
+  and third-party wrappers that compose their own `100cqh` math (a real case: a tabs
+  plugin subtracting its 42px strip) — shrink to the space they actually have and
+  keep scrolling their own lists instead of being sized for the full viewport and
+  clipped by their own `overflow: hidden`. Live: the section's overflow goes
+  111px → 0, the band is 111px, the region 312.6px ending exactly at the section's
+  bottom, the inner list still scrolls (230/1136) and the top of the grid does not
+  move by a single pixel.
+- The setting is **safe by construction**: the three rules hang on the shell's
+  public `[data-sidebar-scrollport]` attribute plus the plugin's own `data-pg-pin`,
+  which is only set after a live measurement — in SSR, in the first frame, in the
+  collapsed rail and with the switch off nothing matches, and the shell's own
+  scrolling stays in charge. If the grid is taller than the sidebar (less than 96px
+  left for the workspace list) the mode does not engage at all and the native
+  scrolling returns. A layout stored before this version has no `pinGrid` field and
+  is read as pinned; the `localStorage` key did not change.
+- `verify:browser` gained the pinned-grid story: the section not overflowing, the
+  grid staying put through a real scroll attempt, the region ending at the
+  section's edge, the cq origin moving, the workspace list still scrolling, and the
+  switch turning the native scrolling back on (96 checks now).
+
 ### Fixed
 
 - **The hover accent was painted twice, so it read as crooked.** Since the 0.2.2 sidebar

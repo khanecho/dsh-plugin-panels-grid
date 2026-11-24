@@ -248,6 +248,48 @@ const GAP_STATE = `(() => {
   }
 })()`
 
+/**
+ * Состояние прижатия сетки: секция прокрутки не переполняется, сетка не уезжает,
+ * а регион workspace'ов занимает остаток секции и скроллится своим скроллером.
+ * Попытка прокрутки делается здесь же: после неё `scrollTop` обязан остаться 0.
+ */
+const PIN_STATE = `(() => {
+  const root = document.querySelector('[data-pg-root="grid"]')
+  if (!root) return { present: false }
+  const nav = root.closest('nav')
+  const scroller = nav ? nav.parentElement : null
+  if (!scroller || !scroller.hasAttribute('data-sidebar-scrollport')) {
+    return { present: false, scrollport: false }
+  }
+  const region = [...scroller.children].find((node) => node !== nav) ?? null
+  const listScroller = region === null ? null : ([...region.querySelectorAll('*')].find((node) => {
+    const style = getComputedStyle(node)
+    return (style.overflowY === 'auto' || style.overflowY === 'scroll')
+      && node.scrollHeight > node.clientHeight + 8
+  }) ?? null)
+  const gridTop = root.getBoundingClientRect().top
+  scroller.scrollTop = 400
+  const scrolled = scroller.scrollTop
+  scroller.scrollTop = 0
+  return {
+    present: true,
+    pinned: root.getAttribute('data-pg-pin') === 'true',
+    extent: scroller.style.getPropertyValue('--pg-grid-extent'),
+    overflow: scroller.scrollHeight - scroller.clientHeight,
+    scrolled,
+    gridMoved: Math.round(root.getBoundingClientRect().top - gridTop),
+    sectionHeight: scroller.clientHeight,
+    sectionBottom: Math.round(scroller.getBoundingClientRect().bottom),
+    regionTop: region === null ? null : Math.round(region.getBoundingClientRect().top),
+    regionHeight: region === null ? null : Math.round(region.getBoundingClientRect().height),
+    regionBottom: region === null ? null : Math.round(region.getBoundingClientRect().bottom),
+    regionCq: region === null ? null : getComputedStyle(region).containerType,
+    gridBottom: Math.round(root.getBoundingClientRect().bottom),
+    listScrollable: listScroller !== null,
+    listOverflow: listScroller === null ? 0 : listScroller.scrollHeight - listScroller.clientHeight,
+  }
+})()`
+
 /** Снять состояние открытой панели трея. */
 const TRAY_STATE = `(() => {
   const tray = document.querySelector('[data-pg-tray]')
@@ -416,6 +458,58 @@ try {
   check('компактная сетка ниже штатного списка', wide.rowHeight < nativeHeight,
     { row: wide.rowHeight, native: nativeHeight })
   check('у списка workspace\'ов появилось место', wide.regionHeight >= 200, wide.regionHeight)
+
+  console.log('\n— прижатие сетки —')
+  const pin = await evaluate(PIN_STATE)
+  check('прижатие включено по умолчанию', pin.present === true && pin.pinned === true, pin)
+  check('секция прокрутки не переполняется: прокручивать нечего',
+    pin.overflow === 0 && pin.scrolled === 0, pin)
+  check('сетка не уезжает: после попытки прокрутки она на месте', pin.gridMoved === 0, pin)
+  check('регион workspace\'ов начинается под сеткой и кончается на краю секции',
+    pin.regionTop !== null
+      && Math.abs(pin.regionTop - pin.gridBottom) <= 8
+      && Math.abs(pin.regionBottom - pin.sectionBottom) <= 1,
+    pin)
+  check('регион забирает остаток секции',
+    Math.abs(pin.regionHeight - (pin.sectionHeight - parseInt(pin.extent, 10))) <= 2, pin)
+  check('отсчёт 100cqh перенесён на регион', pin.regionCq === 'size', pin)
+  check('список workspace\'ов прокручивается своим скроллером',
+    pin.listScrollable === true && pin.listOverflow > 8, pin)
+
+  /** Переключить настройку прижатия через панель настроек. */
+  const togglePin = async () => {
+    await evaluate(`document.querySelector('[aria-label="Grid settings"], [aria-label="Настройки сетки"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
+    await pause(350)
+    const applied = await evaluate(`(() => {
+      const modal = document.querySelector('.pg-modal')
+      if (!modal) return false
+      const target = [...modal.querySelectorAll('[role="switch"]')].find((node) => {
+        const row = node.closest('.pg-row')
+        const text = (row ? row.textContent : '') || node.getAttribute('aria-label') || ''
+        return text.includes('Keep the grid in place') || text.includes('Не прокручивать сетку')
+      })
+      if (!target) return false
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
+      return true
+    })()`)
+    await pause(400)
+    await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+    await pause(350)
+    return applied
+  }
+  const unpinApplied = await togglePin()
+  const unpinned = await evaluate(PIN_STATE)
+  check('выключение настройки возвращает штатную прокрутку ядра',
+    unpinApplied === true && unpinned.pinned === false
+      && unpinned.overflow > 0
+      && unpinned.extent === ''
+      && unpinned.regionCq !== 'size',
+    { unpinApplied, unpinned })
+  const repinApplied = await togglePin()
+  const repinned = await evaluate(PIN_STATE)
+  check('включение настройки снова прижимает сетку',
+    repinApplied === true && repinned.pinned === true && repinned.overflow === 0,
+    { repinApplied, repinned })
 
   console.log('\n— зазоры между плитками одинаковые —')
   /** Поставить число колонок через панель настроек и прочитать зазоры. */
@@ -663,7 +757,7 @@ try {
   await shot('settings.png')
   check('панель настроек открылась', dialog.open === true)
   check('двенадцать числовых настроек', dialog.inputs === 12, dialog.inputs)
-  check('три переключателя', dialog.switches === 3, dialog.switches)
+  check('четыре переключателя', dialog.switches === 4, dialog.switches)
   check('размещение по каждой панели', dialog.selects === wide.panels,
     { selects: dialog.selects, panels: wide.panels })
 

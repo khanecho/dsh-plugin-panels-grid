@@ -41,7 +41,7 @@ back. Measured in a live browser: the workspace region grew from 186px to 262px.
   of columns and the bottom edge changes the number of rows.
 - **Settings panel** — the sliders button, organised into five collapsible groups:
   **Grid** (columns, rows, row height, gap, labels under the icons, compact mode,
-  hiding the native “New Session” button), **Spacing** (the two insets, plus a
+  hiding the native “New Session” button, keeping the grid in place), **Spacing** (the two insets, plus a
   *Match top* chip when they differ), **Glow** (four presets — off, soft, standard,
   strong — over the raw reach and brightness numbers), **Tray** (its columns, max
   rows, row height and gap) and **Placement** (per-panel slot assignment), with a
@@ -55,6 +55,17 @@ back. Measured in a live browser: the workspace region grew from 186px to 262px.
   button from the expanded sidebar (38px plus its 12px margin) and hands the row
   back to the workspace list. The collapsed rail keeps its icon, so the click
   target does not disappear there; the keyboard shortcut works either way.
+- **The grid does not scroll away.** Since 0.2.2 the shell puts the panel list and
+  the workspace section into *one* scroll viewport and gives the section a full
+  viewport of height, so a filled grid overflowed it and scrolled itself out of
+  sight just to show the workspace list in full. The *Keep the grid in place*
+  switch (on by default, grid group) removes the reason to scroll instead of
+  switching scrolling off: the grid's row takes exactly the band it occupies, the
+  workspace section takes the rest of the column, and the section's content adds up
+  to its height — so there is nothing left to scroll, while the workspace list keeps
+  scrolling with its own scroller. The shell's own mechanism stays in force: if the
+  grid is taller than the sidebar (less than 96px left for the workspace list), the
+  switch has nothing to work with and native scrolling takes over again.
 - **Nothing gets lost — everything else goes to the tray.** A panel that does not
   fit the grid, or that you took out with the tile's `×` or the *Not placed* choice,
   is not gone: it waits in the **tray**. In edit mode a tray item is dragged back
@@ -212,6 +223,7 @@ profile's `cordis.patch.yml`:
     showLabels: false
     compact: true           # hide trailing empty rows outside edit mode
     hideNewSession: false   # start a fresh layout with the native New Session button hidden
+    pinGrid: true           # keep the grid in place instead of letting the section scroll it away
     trayCols: 4             # tray grid columns (1..6)
     trayRows: 4             # visible tray rows before the grid scrolls (1..12)
     trayCell: 30            # tray row height in px (22..72)
@@ -231,11 +243,11 @@ the layout, and this entry only carries the defaults for a fresh one.
 The user's own arrangement lives in the browser: `localStorage` key
 `dsh-panels-grid.v1` (`cols`, `rows`, `cell`, `gap`, `insetTop`, `insetBottom`,
 `glowPad`, `glowStrength`, `showLabels`, `compact`,
-`hideNewSession`, `trayCols`, `trayRows`, `trayCell`, `trayGap`, `slots`, `pool`).
-It is per-browser UI state, not host configuration. The key did not change with the
-tray, so a layout stored by an earlier version is picked up as is: the tray fields
-fall back to their defaults and the old `hideUnplaced`/`unplaced*` keys are simply
-ignored.
+`hideNewSession`, `pinGrid`, `trayCols`, `trayRows`, `trayCell`, `trayGap`, `slots`,
+`pool`). It is per-browser UI state, not host configuration. The key did not change
+with the tray or with the pinned grid, so a layout stored by an earlier version is
+picked up as is: the tray fields and `pinGrid` fall back to their defaults (the grid
+is pinned) and the old `hideUnplaced`/`unplaced*` keys are simply ignored.
 
 ## How it works
 
@@ -316,6 +328,38 @@ plugin is allowed to do here*. Verified against DeepSeek Harness 0.2.2-rc.5:
    overlay token is 95% alpha, and sidebar text bleeding through a floating panel
    reads as a rendering bug.
 
+6. **The pinned grid (the 0.2.2 scroll viewport).** The shell renders the panel
+   list and the workspace region as two rows of one viewport
+   (`[data-sidebar-scrollport]`, `overflow-y: auto`), and the workspaces section
+   sizes itself as `100cqh` of the section's nearest size container — so the rows
+   add up to the viewport **plus the navigation** and the viewport scrolls by
+   exactly that much. The switch does not fight the wheel; it removes the overflow:
+
+   ```css
+   [data-sidebar-scrollport]:has(> nav [data-pg-pin="true"]){grid-template-rows:0 max-content 0 max-content}
+   [data-sidebar-scrollport]:has(> nav [data-pg-pin="true"]) > nav{box-sizing:border-box;height:var(--pg-grid-extent,auto)}
+   [data-sidebar-scrollport]:has(> nav [data-pg-pin="true"]) > :not(nav){height:calc(100cqh - var(--pg-grid-extent,0px));container-type:size}
+   ```
+
+   `--pg-grid-extent` is the band the grid occupies, measured from the block's own
+   box (the row's box is not the block's: the block is lifted by `--pg-lift` and the
+   row carries a negative bottom margin) and written to the scrollport in a `ref`
+   callback, so it lands in the first frame. Zeroing the shell's two spacer rows
+   (8px above the list, 2px below) leaves `grid row + region == viewport height`,
+   and the region gets the rest of the column.
+
+   The third rule is the part that makes it compose: **the cq origin moves from the
+   section to the region**. Every section inside the region — the shell's workspace
+   browser and third-party wrappers alike — sizes itself from `100cqh` of its
+   nearest container, so a *clamped* region would leave them sized for the full
+   viewport and clipped by their own `overflow: hidden` (a real case: a tabs plugin
+   composes `calc(100cqh - 42px)` around the workspace browser). Moving the origin
+   makes all of them shrink to the space they actually have and scroll their own
+   lists. Everything sits behind the plugin's own attribute, which is set only after
+   a live measurement — in SSR, in the first frame, in the rail and when the setting
+   is off none of the three rules applies, and the sidebar behaves exactly as the
+   shell intends.
+
 The plugin styles with theme tokens (`--dsw-alias-*`) and its own `--pg-*`
 variables only — no literal colours except the modal scrim and its shadow, so
 light and dark themes both work.
@@ -325,8 +369,8 @@ light and dark themes both work.
 ```sh
 npm install          # react + react-dom, only for the tests
 npm run check        # node --check on both halves
-npm test             # 37 tests: host half + client half (real React, SSR render)
-npm run verify:browser   # 86 checks in a real browser over CDP
+npm test             # 42 tests: host half + client half (real React, SSR render)
+npm run verify:browser   # 96 checks in a real browser over CDP
 ```
 
 The unit suite covers the default-export form the loader reads, the “no Harness
@@ -354,8 +398,11 @@ vertical gaps around the grid block in both states (New Session shown and hidden
 tray's life cycle while a panel is open (opened from the grid and from the tray, a
 click inside the panel, and the exit that closes the tray), the two spacing numbers
 becoming real gaps (18/22 in the dialog → 18px/22px around the block), the hover glow
-box matching the block plus its reach (and the reach/brightness numbers applying), and
-the console. It prints 86 checks and writes screenshots. One of them, the workspace
+box matching the block plus its reach (and the reach/brightness numbers applying), the
+pinned grid (the section not overflowing, the grid staying put through a scroll
+attempt, the region ending at the section's edge, the cq origin moving, the workspace
+list still scrolling, and the switch turning the native scrolling back on), and the
+console. It prints 96 checks and writes screenshots. One of them, the workspace
 region height, is environment-dependent: in a profile whose sidebar already carries
 many panels the region stays small, so a red line there is not a plugin failure.
 
@@ -388,6 +435,11 @@ CI runs `check` and `test` on Node 22 and 24
   whether that row is painted.
 - The grid occupies one row of the panel list, so the space it frees comes from
   columns and compact mode, not from a different position in the sidebar.
+- The pinned grid leans on the shell's `[data-sidebar-scrollport]` attribute and on
+  the 0.2.2 scroll viewport. Without it (a different shell version, or the
+  collapsed rail) the switch simply does not engage and the sidebar scrolls the way
+  the shell built it. The same happens when the grid is taller than the sidebar: the
+  workspace list keeps at least 96px, otherwise the native scrolling returns.
 - The layout is stored in `localStorage`: every browser and every profile keeps
   its own arrangement.
 - The tray's geometry depends on the same shell structure the CSS rules do: the
