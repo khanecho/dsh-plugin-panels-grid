@@ -6,6 +6,20 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **The hover accent was painted twice, so it read as crooked.** Since the 0.2.2 sidebar
+  markup the core draws the row's hover/active accent on the wrapping `div`, not on the row
+  button — and that wrapper is not the block's rectangle (the block is lifted 12px by
+  `--pg-lift`, the wrapper is not: 264×101 against 259×110, different corner radius). The
+  plugin only neutralised the *button's* background, so two accent rectangles appeared at
+  once: the core's box and the plugin's `::before`, offset against each other, and the
+  semi-transparent wrapper also lit up the 4px gaps between tiles (a glowing mesh plus a
+  stray accent column right of the grid). The structural rule that stretches our row now
+  also sets `background: transparent !important` on the wrapper, leaving the plugin's glow
+  as the only accent. `verify:browser` gained a case that injects the core's accent onto the
+  wrapper and asserts our rule wins (87 checks).
+
 ## [0.3.1] - 2026-11-23
 
 ### Added

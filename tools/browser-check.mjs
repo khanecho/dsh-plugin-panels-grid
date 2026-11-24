@@ -350,11 +350,13 @@ try {
   const HOVER_STATE = `(() => {
     const root = document.querySelector('[data-pg-root="grid"]')
     const row = root.closest('button')
+    const entry = root.closest('nav').querySelector(':scope > :has([data-pg-root="grid"])')
     const rect = root.getBoundingClientRect()
     const glow = getComputedStyle(root, '::before')
     const style = getComputedStyle(root)
     return {
       rowBackground: getComputedStyle(row).backgroundColor,
+      entryBackground: entry === null ? null : getComputedStyle(entry).backgroundColor,
       glowOpacity: Number(glow.opacity),
       glowWidth: Math.round(parseFloat(glow.width)),
       glowHeight: Math.round(parseFloat(glow.height)),
@@ -381,7 +383,11 @@ try {
   await evaluate(`(() => {
     const probe = document.createElement('style')
     probe.id = 'pg-hover-probe'
+    // Вторая строка изображает штатный акцент ядра на обёртке строки (в 0.2.2
+    // подсветку наведения/активности рисует именно она): без !important, как у
+    // ядра, поэтому наше правило обязано её перебить.
     probe.textContent = '.pg-root::before{opacity:1 !important}'
+      + 'nav:has([data-pg-root="grid"]) > :has([data-pg-root="grid"]){background-color:rgba(0,187,197,.15)}'
     document.head.appendChild(probe)
     return true
   })()`)
@@ -400,6 +406,8 @@ try {
       && hovered.strength === '1'
       && Math.abs(hovered.fillAlpha - 0.15) < 0.02,
     hovered)
+  check('штатный акцент обёртки строки погашен — акцент рисуется один раз',
+    hovered.entryBackground === 'rgba(0, 0, 0, 0)', hovered)
   check('без наведения свечение погашено', unhovered.glowOpacity < 0.1, unhovered)
 
   console.log('\n— освобождённая вертикаль —')

@@ -322,6 +322,8 @@ test('структурный CSS: строки списка скрываются
     'и не ищет нашу строку среди прямых детей nav по тегу button')
   assert.match(css, /nav:has\(\[data-pg-root="grid"\]\) > :has\(\[data-pg-root="grid"\]\)\{display:flex !important;align-items:stretch;width:100%/,
     'наша строка растягивается на 100% ширины списка (обёртка div 0.2.2 либо кнопка до неё)')
+  assert.match(css, /nav:has\(\[data-pg-root="grid"\]\) > :has\(\[data-pg-root="grid"\]\)\{[^}]*background:transparent !important\}/,
+    'штатный акцент строки погашен на обёртке, а не только на кнопке: с 0.2.2 ядро красит именно обёртку, и её коробка не совпадает с коробкой блока (--pg-lift) — иначе акцент рисуется дважды со сдвигом')
   assert.match(css, /button:has\(\[data-pg-root="grid"\]\)\{display:flex !important;align-items:stretch;width:100%;padding-left:0;padding-right:0/,
     'сама строка-кнопка — тоже на 100% и без боковых отступов (в 0.2.2 там 38px под кнопку «открепить»)')
   assert.match(css, /button:has\(\[data-pg-root="grid"\]\) > span:has\(\[data-pg-root="grid"\]\)\{flex:1 1 auto;width:100%;min-width:0/,
