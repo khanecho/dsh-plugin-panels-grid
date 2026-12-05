@@ -56,6 +56,23 @@ All notable changes to this plugin are documented here. The format follows
   as the only accent. `verify:browser` gained a case that injects the core's accent onto the
   wrapper and asserts our rule wins (87 checks).
 
+- **A glyph that fills its parent no longer eats the label.** With two columns and *Show
+  labels* on, some tiles read «T…», «Syste…», «Open…» and «MCP» was clipped, with a wide
+  empty band between the icon and the text. The cause is not the label styles: the relayed
+  glyph was a direct flex child of the tile, and four installed panels
+  (`tm-glyph`, `spm-glyph`, `mm-glyph`, `oz-glyph`) size themselves with
+  `width:100%;height:100%` — correct in the core, where their glyph sits in a
+  content-sized `span` and `100%` resolves to `auto`. In the tile the same percentage is
+  resolved against a flex container with a *definite* width, so the glyph took 55–77px of
+  the 111px tile, the label was the only shrinkable sibling left and the deficit (179px of
+  content in 103px) was split by base size — leaving 19–41px for the text. Every glyph now
+  renders inside `GlyphFrame`: a `flex:none` box of the slot's `size` (18px by default, 16px
+  in the tray), so `100%` means «as big as the icon» again. Measured live at 2×5 in a 226px
+  grid: glyph boxes 16px, labels 24–80px («System prompt», «OpenCode Zen», «MCP» all whole).
+  The only remainder is «Automation tasks» — 84px of text against 82px available, an honest
+  limit of two columns at 226px, not a layout bug. `test/client.test.js` pins the frame and
+  its `flex:none`, `verify:browser` pins the box being icon-sized in a real tile.
+
 ## [0.3.1] - 2026-11-23
 
 ### Added

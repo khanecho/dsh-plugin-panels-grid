@@ -383,6 +383,23 @@ try {
     wide.controlBoxes.length === 3 && wide.controlBoxes.every((box) => box.glyphWidth >= 14),
     wide.controlBoxes.map((box) => ({ label: box.label, glyphWidth: box.glyphWidth })))
 
+  // Глиф живёт в кадре размером с иконку. Раньше он relay-ился флекс-строкой
+  // плитки напрямую, и панель, которая заполняет родителя (`width:100%`), тянула
+  // на себя всю плитку: подпись сжималась до «T…», а иконка висела посреди
+  // пустой коробки. Проверяем инвариант независимо от того, включены подписи.
+  const glyphFrames = await evaluate(`(() => [...document.querySelectorAll('.pg-tile')].map((tile) => {
+    const frame = tile.querySelector('.pg-glyph')
+    const rect = frame ? frame.getBoundingClientRect() : null
+    return {
+      id: tile.getAttribute('data-pg-tile'),
+      frame: rect === null ? null : Math.round(rect.width),
+      tile: Math.round(tile.getBoundingClientRect().width),
+    }
+  }))()`)
+  check('глиф стоит в кадре размера иконки, а не во всю плитку',
+    glyphFrames.length > 0 && glyphFrames.every((row) => row.frame !== null && row.frame <= 22 && row.frame < row.tile / 2),
+    glyphFrames)
+
   console.log('\n— подсветка наведения —')
   // Раньше свечение рисовалось на коробке строки-кнопки: она уже блока (сетка вышла
   // в её поля и поднята вверх через --pg-lift), поэтому подсветка «уезжала» вниз и

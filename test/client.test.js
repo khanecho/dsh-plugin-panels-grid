@@ -459,6 +459,35 @@ test('широкая сетка: 2×5 слотов, авторазмещение
   assert.ok(!html.includes('pg-mono'), 'relay глифа сработал, монограмма не нужна')
 })
 
+test('глиф в кадре размера слота: панель с width:100% не выдавливает подпись', () => {
+  // Реальная причина: часть панелей заполняет родителя (`width:100%;height:100%`)
+  // и в ядре живёт в `span` шириной по содержимому, где процент равен `auto`.
+  // Плитка — флекс-строка с явной шириной, поэтому без кадра тот же процент
+  // считался от неё: глиф занимал 55–77px из 111, подпись сжималась до «T…».
+  const greedy = panel('greedy', 'Greedy panel', () => React.createElement('span', {
+    'data-glyph': 'greedy', style: { display: 'inline-flex', width: '100%', height: '100%' },
+  }, React.createElement('svg', { width: 16, height: 16 })))
+  const bundle = loadBundle()
+  bundle.localStorage.setItem(STORE_KEY, JSON.stringify({
+    v: 1, cols: 2, rows: 2, cell: 34, gap: 4, showLabels: true, slots: [], pool: [],
+  }))
+  const fake = fakeClientCtx(entriesOf([greedy]))
+  bundle.exports.apply(fake.ctx)
+  const html = renderGrid(fake.registrations[0].component, { panels: [greedy] })
+
+  assert.match(html, /class="pg-glyph" style="width:16px;height:16px"/,
+    'глиф стоит в коробке размера слота, а не в плитке целиком')
+  assert.match(html, /class="pg-glyph"[^>]*><span data-glyph="greedy"/,
+    'заполняющий родителя глиф отрендерен внутри кадра')
+  assert.match(html, /class="pg-tile-text"/, 'подпись на месте')
+
+  const css = createdStyles[createdStyles.length - 1].textContent
+  const frame = css.match(/\.pg-glyph\{[^}]*\}/)
+  assert.ok(frame, 'нет правила .pg-glyph')
+  assert.match(frame[0], /flex:none/, 'кадр не участвует в сжатии строки — сжимается только подпись')
+  assert.match(frame[0], /display:inline-flex/, 'иконка внутри кадра центруется его же флексом')
+})
+
 test('compact выключается настройкой: полный канавас X×Y остаётся', () => {
   const bundle = loadBundle()
   bundle.localStorage.setItem(STORE_KEY, JSON.stringify({
