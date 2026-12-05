@@ -67,6 +67,22 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Fixed
 
+- **Scrolling the section could shove the grid down and leave a gap above it.** With
+  *Keep the grid in place* off, the panel list lives in the shell's scroll section. The
+  block's lift was measured from viewport rects, but only one of the two boxes scrolls:
+  the block rides with the content while the neighbour it measures against — the New
+  Session row above the scroll area — stays put. A re-measure taken while the section
+  was scrolled (a window resize, a settings change) therefore read the scroll offset as
+  «the neighbour ends far below the block» and produced a lift of `-scrollTop`: at 187px
+  of scroll `--pg-lift` became `-182px`, `margin-top` 175px, and the grid dropped into
+  the middle of the column with empty space above it until the next re-measure at rest —
+  which is exactly why it looked intermittent. The lift is now computed in the section's
+  content coordinates: a neighbour inside the scroller keeps its rect as is, one outside
+  gets the `scrollTop` added back, and the clip-edge headroom uses the same frame. A
+  floor of `-(insetTop + 24)` keeps any future measurement error from turning into
+  hundreds of pixels of air. Live: scroll to the bottom + `resize` → `--pg-lift` stays
+  5px and `margin-top` -12px; `verify:browser` pins that comparison (110 checks).
+
 - **The hover accent was painted twice, so it read as crooked.** Since the 0.2.2 sidebar
   markup the core draws the row's hover/active accent on the wrapping `div`, not on the row
   button — and that wrapper is not the block's rectangle (the block is lifted 12px by

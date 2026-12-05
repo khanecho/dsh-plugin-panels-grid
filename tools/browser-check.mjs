@@ -522,6 +522,37 @@ try {
       && unpinned.extent === ''
       && unpinned.regionCq !== 'size',
     { unpinApplied, unpinned })
+
+  // Подъём блока не должен зависеть от scrollTop секции. Сосед выше (строка
+  // New Session) стоит ВНЕ прокрутки, поэтому замер на прокрученной секции
+  // раньше давал отрицательный подъём на величину scrollTop: сетка опускалась
+  // на сотни пикселей, и над ней оставалась пустота. Ловится это не глазами,
+  // а сравнением подъёма до и после прокрутки + пересчёта по `resize`.
+  const scrollLift = await evaluate(`(() => {
+    const port = document.querySelector('[data-sidebar-scrollport]')
+    const root = document.querySelector('[data-pg-root="grid"]')
+    if (!port || !root) return { ok: false }
+    const before = root.style.getPropertyValue('--pg-lift')
+    port.scrollTop = port.scrollHeight
+    const scrolled = port.scrollTop
+    window.dispatchEvent(new Event('resize'))
+    return {
+      ok: true,
+      before,
+      after: root.style.getPropertyValue('--pg-lift'),
+      scrolled,
+      marginTop: getComputedStyle(root).marginTop,
+    }
+  })()`)
+  await pause(300)
+  check('замер на прокрученной секции не уводит сетку вниз',
+    scrollLift.ok === true
+      && scrollLift.scrolled > 0
+      && Math.abs(parseFloat(scrollLift.after) - parseFloat(scrollLift.before)) <= 1
+      && Math.abs(parseFloat(scrollLift.after)) <= 32,
+    scrollLift)
+  await evaluate(`(() => { const port = document.querySelector('[data-sidebar-scrollport]'); if (port) port.scrollTop = 0; return true })()`)
+  await pause(200)
   const repinApplied = await togglePin()
   const repinned = await evaluate(PIN_STATE)
   check('включение настройки снова прижимает сетку',
