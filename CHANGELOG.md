@@ -8,6 +8,19 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Added
 
+- **Alignment of the icon + label pair, on both axes.** Two rows of three segments in
+  the **Grid** group: horizontal (left / center / right) and vertical (top / center /
+  bottom), both defaulting to center — the old look. The values are `alignX` / `alignY`
+  in the layout and reach CSS as `--pg-tile-justify` / `--pg-tile-align`; the tray is a
+  portal on `document.body` and inherits nothing from the root, so it gets its own
+  `--pg-tray-justify` / `--pg-tray-align` from the same two fields — one setting for
+  grid and tray, not two. The host half exposes the same fields as fresh-layout
+  defaults and validates them against a closed list, so an unknown value (a layout
+  stored by an older version, a typo in the composition entry) falls back to center
+  and CSS never receives garbage. Segments are a `role="group"` with `aria-pressed`
+  per value, and carry the axis and value in `data-pg-seg` / `data-pg-value` so the
+  browser checks do not depend on the interface language.
+
 - **The grid no longer scrolls out of sight.** Since the 0.2.2 sidebar the panel
   list and the workspace region are two rows of *one* scroll viewport, and the
   workspace section sizes itself as `100cqh` of the section's container — so the

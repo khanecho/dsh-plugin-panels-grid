@@ -111,6 +111,7 @@ test('readDefaults отдаёт дефолты для пустого и мусо
     glowPad: 6, glowStrength: 100,
     showLabels: false, compact: true, hideNewSession: false, pinGrid: true,
     trayCols: 4, trayRows: 4, trayCell: 30, trayGap: 4,
+    alignX: 'center', alignY: 'center',
   }
   assert.deepEqual(ns.readDefaults(undefined), expected)
   assert.deepEqual(ns.readDefaults(null), expected)
@@ -119,6 +120,7 @@ test('readDefaults отдаёт дефолты для пустого и мусо
     cols: 'нет', rows: null, cell: {}, gap: [], insetTop: 'да', insetBottom: null,
     glowPad: NaN, glowStrength: 'ярко', showLabels: 'да', hideNewSession: 'да',
     compact: 'да', pinGrid: 'да', trayCols: null, trayRows: 'нет', trayCell: {}, trayGap: [],
+    alignX: 'по диагонали', alignY: 42,
   }), expected)
 })
 
@@ -127,10 +129,12 @@ test('readDefaults принимает значения оператора', () =
     cols: 5, rows: 2, cell: 40, gap: 6, insetTop: 12, insetBottom: 18,
     glowPad: 4, glowStrength: 60, showLabels: true, compact: false, hideNewSession: true,
     pinGrid: false, trayCols: 3, trayRows: 2, trayCell: 26, trayGap: 2,
+    alignX: 'left', alignY: 'bottom',
   }), {
     cols: 5, rows: 2, cell: 40, gap: 6, insetTop: 12, insetBottom: 18,
     glowPad: 4, glowStrength: 60, showLabels: true, compact: false, hideNewSession: true,
     pinGrid: false, trayCols: 3, trayRows: 2, trayCell: 26, trayGap: 2,
+    alignX: 'left', alignY: 'bottom',
   })
 })
 
@@ -141,11 +145,13 @@ test('readDefaults зажимает диапазоны и понимает volat
     glowPad: 99, glowStrength: 999,
     showLabels: volatile(true), hideNewSession: volatile(true), pinGrid: volatile(false),
     compact: volatile(false), trayCols: 99, trayRows: 0, trayCell: volatile(5), trayGap: 99,
+    alignX: volatile('right'), alignY: volatile('top'),
   }), {
     cols: 8, rows: 1, cell: 22, gap: 12, insetTop: 32, insetBottom: 0,
     glowPad: 16, glowStrength: 400,
     showLabels: true, compact: false, hideNewSession: true, pinGrid: false,
     trayCols: 6, trayRows: 1, trayCell: 22, trayGap: 12,
+    alignX: 'right', alignY: 'top',
   })
 })
 
@@ -173,6 +179,7 @@ test('GET /panels-grid/config отдаёт дефолты раскладки', (
       glowPad: 6, glowStrength: 100,
       showLabels: false, compact: true, hideNewSession: false, pinGrid: true,
       trayCols: 4, trayRows: 4, trayCell: 30, trayGap: 4,
+      alignX: 'center', alignY: 'center',
     },
   })
 })

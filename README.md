@@ -40,7 +40,8 @@ back. Measured in a live browser: the workspace region grew from 186px to 262px.
 - **Resize by dragging an edge.** In edit mode the right edge changes the number
   of columns and the bottom edge changes the number of rows.
 - **Settings panel** — the sliders button, organised into five collapsible groups:
-  **Grid** (columns, rows, row height, gap, labels under the icons, compact mode,
+  **Grid** (columns, rows, row height, gap, the horizontal and vertical alignment
+  of the icon + label pair, labels under the icons, compact mode,
   hiding the native “New Session” button, keeping the grid in place), **Spacing** (the two insets, plus a
   *Match top* chip when they differ), **Glow** (four presets — off, soft, standard,
   strong — over the raw reach and brightness numbers), **Tray** (its columns, max
@@ -228,6 +229,8 @@ profile's `cordis.patch.yml`:
     trayRows: 4             # visible tray rows before the grid scrolls (1..12)
     trayCell: 30            # tray row height in px (22..72)
     trayGap: 4              # tray gap in px (0..12)
+    alignX: center          # icon + label: left | center | right
+    alignY: center          # inside the row: top | center | bottom
 ```
 
 The browser half reads them once on mount through `GET /panels-grid/config`; if
@@ -243,8 +246,8 @@ the layout, and this entry only carries the defaults for a fresh one.
 The user's own arrangement lives in the browser: `localStorage` key
 `dsh-panels-grid.v1` (`cols`, `rows`, `cell`, `gap`, `insetTop`, `insetBottom`,
 `glowPad`, `glowStrength`, `showLabels`, `compact`,
-`hideNewSession`, `pinGrid`, `trayCols`, `trayRows`, `trayCell`, `trayGap`, `slots`,
-`pool`). It is per-browser UI state, not host configuration. The key did not change
+`hideNewSession`, `pinGrid`, `trayCols`, `trayRows`, `trayCell`, `trayGap`, `alignX`,
+`alignY`, `slots`, `pool`). It is per-browser UI state, not host configuration. The key did not change
 with the tray or with the pinned grid, so a layout stored by an earlier version is
 picked up as is: the tray fields and `pinGrid` fall back to their defaults (the grid
 is pinned) and the old `hideUnplaced`/`unplaced*` keys are simply ignored.

@@ -775,6 +775,63 @@ try {
   check('панель настроек открылась', dialog.open === true)
   check('двенадцать числовых настроек', dialog.inputs === 12, dialog.inputs)
   check('четыре переключателя', dialog.switches === 4, dialog.switches)
+
+  // Выравнивание: два ряда по три сегмента. Проверяем не разметку, а то, что
+  // клик меняет реальную CSS-функцию плитки, попадает в раскладку и что центр
+  // возвращает прежнюю геометрию.
+  const segInit = await evaluate(`(() => {
+    const tile = getComputedStyle(document.querySelector('.pg-tile'))
+    return {
+      x: [...document.querySelectorAll('[data-pg-seg="align-x"]')].map((node) => node.getAttribute('data-pg-value')),
+      y: [...document.querySelectorAll('[data-pg-seg="align-y"]')].map((node) => node.getAttribute('data-pg-value')),
+      on: [...document.querySelectorAll('[data-pg-seg][data-pg-on="true"]')]
+        .map((node) => node.getAttribute('data-pg-seg') + ':' + node.getAttribute('data-pg-value')),
+      justify: tile.justifyContent,
+      align: tile.alignItems,
+    }
+  })()`)
+  check('выравнивание: две оси по три значения',
+    segInit.x.join() === 'left,center,right' && segInit.y.join() === 'top,center,bottom',
+    { x: segInit.x, y: segInit.y })
+  check('по умолчанию выбран центр по обеим осям',
+    segInit.on.includes('align-x:center') && segInit.on.includes('align-y:center')
+      && segInit.justify === 'center' && segInit.align === 'center', segInit)
+
+  // Сегмент не кнопка: клик по нему должен дойти до обработчика React.
+  await evaluate(`(() => {
+    for (const [axis, value] of [['align-x', 'right'], ['align-y', 'top']]) {
+      const node = document.querySelector('[data-pg-seg="' + axis + '"][data-pg-value="' + value + '"]')
+      if (node) node.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
+    }
+    return true
+  })()`)
+  await pause(300)
+  const segMoved = await evaluate(`(() => {
+    const tile = getComputedStyle(document.querySelector('.pg-tile'))
+    const stored = JSON.parse(localStorage.getItem(${JSON.stringify(STORE_KEY)}) || '{}')
+    return { justify: tile.justifyContent, align: tile.alignItems, alignX: stored.alignX, alignY: stored.alignY }
+  })()`)
+  // Chrome сериализует legacy-ключи `flex-start/flex-end` как `flow-start/flow-end`,
+  // другие сборки — как есть: сверяем семейство, а не точную строку.
+  check('сегменты двигают содержимое: справа и сверху',
+    /^(flex|flow)-end$/.test(segMoved.justify) && /^(flex|flow)-start$/.test(segMoved.align), segMoved)
+  check('выравнивание записано в раскладку',
+    segMoved.alignX === 'right' && segMoved.alignY === 'top', segMoved)
+
+  await evaluate(`(() => {
+    for (const axis of ['align-x', 'align-y']) {
+      const node = document.querySelector('[data-pg-seg="' + axis + '"][data-pg-value="center"]')
+      if (node) node.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
+    }
+    return true
+  })()`)
+  await pause(300)
+  const segBack = await evaluate(`(() => {
+    const tile = getComputedStyle(document.querySelector('.pg-tile'))
+    return { justify: tile.justifyContent, align: tile.alignItems }
+  })()`)
+  check('центр возвращает прежнюю геометрию',
+    segBack.justify === 'center' && segBack.align === 'center', segBack)
   check('размещение по каждой панели', dialog.selects === wide.panels,
     { selects: dialog.selects, panels: wide.panels })
 

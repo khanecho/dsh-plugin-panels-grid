@@ -758,6 +758,60 @@ test('отступы сверху/снизу: настройка пишется 
   assert.match(stored, /"insetBottom":22/, 'нижний отступ сохранён')
 })
 
+test('выравнивание по двум осям: сегменты, CSS-переменные и запись в раскладку', () => {
+  const harness = reactHarness()
+  const bundle = loadBundle({ react: harness.react, reactDom: { createPortal: (node) => node } })
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  const Grid = fake.registrations[0].component
+  const en = fake.dicts.find((entry) => entry.locale === 'en').dict
+
+  harness.set(4, true) // settingsOpen
+  harness.reset()
+  const html = renderGrid(Grid, { panels: THREE_PANELS, pgT: (key) => en[key] ?? key })
+  assert.equal((html.match(/data-pg-seg="align-x"/g) ?? []).length, 3, 'три горизонтальных сегмента')
+  assert.equal((html.match(/data-pg-seg="align-y"/g) ?? []).length, 3, 'три вертикальных сегмента')
+  assert.match(html, /data-pg-seg="align-x" data-pg-value="center" data-pg-on="true"/,
+    'по умолчанию пара «глиф + подпись» стоит по центру строки')
+  assert.match(html, /data-pg-seg="align-y" data-pg-value="center" data-pg-on="true"/,
+    'и по центру высоты ряда')
+
+  const horizontal = findElement(harness, (props) => props.name === 'align-x' && typeof props.onChange === 'function')
+  const vertical = findElement(harness, (props) => props.name === 'align-y' && typeof props.onChange === 'function')
+  assert.ok(horizontal && vertical, 'в настройках нет строк выравнивания')
+  horizontal.props.onChange('right')
+  vertical.props.onChange('bottom')
+
+  assert.equal(harness.get(1).alignX, 'right', 'горизонталь попала в раскладку')
+  assert.equal(harness.get(1).alignY, 'bottom', 'вертикаль попала в раскладку')
+  const stored = bundle.localStorage.getItem(STORE_KEY)
+  assert.match(stored, /"alignX":"right"/, 'горизонталь сохранена')
+  assert.match(stored, /"alignY":"bottom"/, 'вертикаль сохранена')
+
+  harness.reset()
+  const after = renderGrid(Grid, { panels: THREE_PANELS, pgT: (key) => en[key] ?? key })
+  assert.match(after, /--pg-tile-justify:flex-end/, 'правый край — это flex-end у плитки')
+  assert.match(after, /--pg-tile-align:flex-end/, 'низ — это flex-end по высоте')
+})
+
+test('неизвестное выравнивание падает в центр, валидное подхватывается из localStorage', () => {
+  const bad = loadBundle()
+  bad.localStorage.setItem(STORE_KEY, JSON.stringify({ v: 1, alignX: 'diagonal', alignY: 42, slots: [], pool: [] }))
+  const badCtx = fakeClientCtx(entriesOf(THREE_PANELS))
+  bad.exports.apply(badCtx.ctx)
+  const badHtml = renderGrid(badCtx.registrations[0].component, { panels: THREE_PANELS })
+  assert.match(badHtml, /--pg-tile-justify:center/, 'мусор в alignX — центр, а не битое значение в CSS')
+  assert.match(badHtml, /--pg-tile-align:center/, 'мусор в alignY — центр')
+
+  const good = loadBundle()
+  good.localStorage.setItem(STORE_KEY, JSON.stringify({ v: 1, alignX: 'left', alignY: 'top', slots: [], pool: [] }))
+  const goodCtx = fakeClientCtx(entriesOf(THREE_PANELS))
+  good.exports.apply(goodCtx.ctx)
+  const goodHtml = renderGrid(goodCtx.registrations[0].component, { panels: THREE_PANELS })
+  assert.match(goodHtml, /--pg-tile-justify:flex-start/, 'левый край — flex-start')
+  assert.match(goodHtml, /--pg-tile-align:flex-start/, 'верх — flex-start')
+})
+
 test('настройки трея пишутся в раскладку и localStorage', () => {
   const harness = reactHarness()
   const bundle = loadBundle({ react: harness.react, reactDom: { createPortal: (node) => node } })
