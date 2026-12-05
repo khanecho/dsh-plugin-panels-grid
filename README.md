@@ -41,7 +41,7 @@ back. Measured in a live browser: the workspace region grew from 186px to 262px.
   of columns and the bottom edge changes the number of rows.
 - **Settings panel** — the sliders button, organised into five collapsible groups:
   **Grid** (columns, rows, row height, gap, the horizontal and vertical alignment
-  of the icon + label pair, labels under the icons, compact mode,
+  of the icon + label pair, labels under the icons and their wrapping, compact mode,
   hiding the native “New Session” button, keeping the grid in place), **Spacing** (the two insets, plus a
   *Match top* chip when they differ), **Glow** (four presets — off, soft, standard,
   strong — over the raw reach and brightness numbers), **Tray** (its columns, max
@@ -222,6 +222,7 @@ profile's `cordis.patch.yml`:
     glowPad: 6      # hover glow reach, px on every side (0..16)
     glowStrength: 100  # hover glow brightness in % of the tint's alpha (0..400)
     showLabels: false
+    wrapLabels: false       # let a label take several lines while the row height fits
     compact: true           # hide trailing empty rows outside edit mode
     hideNewSession: false   # start a fresh layout with the native New Session button hidden
     pinGrid: true           # keep the grid in place instead of letting the section scroll it away
@@ -245,7 +246,7 @@ the layout, and this entry only carries the defaults for a fresh one.
 
 The user's own arrangement lives in the browser: `localStorage` key
 `dsh-panels-grid.v1` (`cols`, `rows`, `cell`, `gap`, `insetTop`, `insetBottom`,
-`glowPad`, `glowStrength`, `showLabels`, `compact`,
+`glowPad`, `glowStrength`, `showLabels`, `wrapLabels`, `compact`,
 `hideNewSession`, `pinGrid`, `trayCols`, `trayRows`, `trayCell`, `trayGap`, `alignX`,
 `alignY`, `slots`, `pool`). It is per-browser UI state, not host configuration. The key did not change
 with the tray or with the pinned grid, so a layout stored by an earlier version is

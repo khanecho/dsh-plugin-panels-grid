@@ -794,6 +794,41 @@ test('выравнивание по двум осям: сегменты, CSS-п�
   assert.match(after, /--pg-tile-align:flex-end/, 'низ — это flex-end по высоте')
 })
 
+test('перенос подписей: гейт, число строк из высоты ряда и запись в раскладку', () => {
+  const harness = reactHarness()
+  const bundle = loadBundle({ react: harness.react, reactDom: { createPortal: (node) => node } })
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  const Grid = fake.registrations[0].component
+  const en = fake.dicts.find((entry) => entry.locale === 'en').dict
+
+  harness.set(4, true) // settingsOpen
+  harness.reset()
+  const off = renderGrid(Grid, { panels: THREE_PANELS, pgT: (key) => en[key] ?? key })
+  assert.ok(!off.includes('data-pg-wrap'), 'по умолчанию переноса нет — вид прежний')
+  assert.match(off, /--pg-label-lines:2/, 'в ряд 34px влезает две строки подписи (считается, даже когда выключено)')
+
+  const toggle = findElement(harness, (props) => props.label === 'Wrap labels' && typeof props.onChange === 'function')
+  assert.ok(toggle, 'в настройках нет переключателя переноса')
+  toggle.props.onChange(true)
+  assert.equal(harness.get(1).wrapLabels, true, 'перенос попал в раскладку')
+  assert.match(bundle.localStorage.getItem(STORE_KEY), /"wrapLabels":true/, 'и сохранён')
+
+  harness.reset()
+  const on = renderGrid(Grid, { panels: THREE_PANELS, pgT: (key) => en[key] ?? key })
+  assert.match(on, /data-pg-wrap="true"/, 'атрибут включает многострочную подпись')
+  assert.match(on, /--pg-label-lines:2/, 'строк столько, сколько влезает в ряд')
+  assert.match(on, /A label takes as many lines/, 'пояснение появляется вместе с включённой настройкой')
+
+  const css = createdStyles[createdStyles.length - 1].textContent
+  const wrap = css.match(/\[data-pg-wrap="true"\] \.pg-tile-text\{[^}]*\}/)
+  assert.ok(wrap, 'нет правила переноса')
+  assert.match(wrap[0], /white-space:normal/, 'строка получает право переноситься')
+  assert.match(wrap[0], /-webkit-line-clamp:var\(--pg-label-lines/, 'и обрезается по числу строк, а не по одной')
+  assert.match(css, /\.pg-tray\[data-pg-wrap="true"\] \.pg-tile-text\{[^}]*--pg-tray-label-lines/,
+    'у трея своя переменная: он живёт в портале')
+})
+
 test('неизвестное выравнивание падает в центр, валидное подхватывается из localStorage', () => {
   const bad = loadBundle()
   bad.localStorage.setItem(STORE_KEY, JSON.stringify({ v: 1, alignX: 'diagonal', alignY: 42, slots: [], pool: [] }))
@@ -856,8 +891,8 @@ test('панель настроек — пять групп со сводкам�
   assert.deepEqual(order, ['grid', 'spacing', 'glow', 'tray', 'placement'],
     'порядок групп: сетка → отступы → свечение → трей → размещение')
   assert.equal((html.match(/aria-expanded=/g) ?? []).length, 5, 'у каждой группы своя ручка раскрытия')
-  assert.equal((html.match(/role="switch"/g) ?? []).length, 4,
-    'подписи, пустые ряды, New Session и прижатие сетки')
+  assert.equal((html.match(/role="switch"/g) ?? []).length, 5,
+    'подписи, перенос подписей, пустые ряды, New Session и прижатие сетки')
   assert.equal((html.match(/class="pg-input"/g) ?? []).length, 12,
     '2×2 в сетке, два отступа, охват и яркость свечения, четыре настройки трея')
   assert.equal((html.match(/class="pg-section-body"/g) ?? []).length, 5)

@@ -8,6 +8,16 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Added
 
+- **Long labels can wrap, as far as the row height allows.** A new switch in the
+  **Grid** group — *Wrap labels* (`wrapLabels`, off by default) — turns the single-line
+  ellipsis into a multi-line clamp. The number of lines is not guessed: it is computed
+  from the same row height the grid uses (11px type at 1.15 leading: one line in a 22px
+  row, two in 34px, five in 72px), so enabling it never breaks the compact grid, and the
+  remainder still ends with an ellipsis via `-webkit-line-clamp`. The tray gets its own
+  `--pg-tray-label-lines` from `trayCell`, because the tray is a portal on `document.body`
+  and inherits nothing from the root. With labels off the switch draws nothing, and a
+  hidden hint explains the row-height rule once it is on.
+
 - **Alignment of the icon + label pair, on both axes.** Two rows of three segments in
   the **Grid** group: horizontal (left / center / right) and vertical (top / center /
   bottom), both defaulting to center — the old look. The values are `alignX` / `alignY`

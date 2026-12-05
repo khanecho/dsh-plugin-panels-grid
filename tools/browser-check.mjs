@@ -774,7 +774,7 @@ try {
   await shot('settings.png')
   check('панель настроек открылась', dialog.open === true)
   check('двенадцать числовых настроек', dialog.inputs === 12, dialog.inputs)
-  check('четыре переключателя', dialog.switches === 4, dialog.switches)
+  check('пять переключателей', dialog.switches === 5, dialog.switches)
 
   // Выравнивание: два ряда по три сегмента. Проверяем не разметку, а то, что
   // клик меняет реальную CSS-функцию плитки, попадает в раскладку и что центр
@@ -832,6 +832,57 @@ try {
   })()`)
   check('центр возвращает прежнюю геометрию',
     segBack.justify === 'center' && segBack.align === 'center', segBack)
+
+  // Перенос подписей. Тумблер меняет не разметку, а реальный формат текста:
+  // однострочное многоточие становится многострочным clamp'ом, и число строк
+  // берётся из высоты ряда — в 34px влезает две.
+  const wrapOff = await evaluate(`!!document.querySelector('[data-pg-wrap="true"]')`)
+  check('перенос подписей по умолчанию выключен', wrapOff === false, wrapOff)
+
+  await evaluate(`(() => {
+    const clickSwitch = (name) => {
+      const knob = document.querySelector('[data-pg-switch="' + name + '"] .pg-switch')
+      if (knob) knob.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
+      return knob !== null
+    }
+    const labelsOn = clickSwitch('labels')
+    const wrapOn = clickSwitch('wrapLabels')
+    return { labelsOn, wrapOn }
+  })()`)
+  await pause(400)
+  const wrapped = await evaluate(`(() => {
+    const root = document.querySelector('[data-pg-root="grid"]')
+    const label = document.querySelector('.pg-tile .pg-tile-text')
+    if (!root || !label) return { ok: false, hasLabel: label !== null }
+    const style = getComputedStyle(label)
+    return {
+      ok: true,
+      attr: root.getAttribute('data-pg-wrap'),
+      whiteSpace: style.whiteSpace,
+      clamp: style.webkitLineClamp,
+      height: Math.round(label.getBoundingClientRect().height),
+      lines: getComputedStyle(document.querySelector('.pg-grid')).getPropertyValue('--pg-label-lines').trim(),
+      stored: JSON.parse(localStorage.getItem(${JSON.stringify(STORE_KEY)}) || '{}').wrapLabels,
+    }
+  })()`)
+  check('переключатель включает гейт переноса', wrapped.ok && wrapped.attr === 'true', wrapped)
+  check('подпись получает право переноситься', wrapped.whiteSpace === 'normal', wrapped)
+  check('число строк берётся из высоты ряда', wrapped.lines === '2' && wrapped.clamp === '2', wrapped)
+  check('длинная подпись реально занимает две строки',
+    wrapped.height > 20 && wrapped.height <= 34, wrapped)
+  check('перенос записан в раскладку', wrapped.stored === true, wrapped)
+
+  await evaluate(`(() => {
+    const clickSwitch = (name) => {
+      const knob = document.querySelector('[data-pg-switch="' + name + '"] .pg-switch')
+      if (knob) knob.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
+    }
+    clickSwitch('wrapLabels')
+    clickSwitch('labels')
+  })()`)
+  await pause(300)
+  check('выключение возвращает однострочное многоточие',
+    (await evaluate(`!!document.querySelector('[data-pg-wrap="true"]')`)) === false)
   check('размещение по каждой панели', dialog.selects === wide.panels,
     { selects: dialog.selects, panels: wide.panels })
 
@@ -1219,20 +1270,20 @@ try {
   // Панель настроек закрылась на предыдущем шаге — открываем заново.
   await evaluate(`document.querySelector('[aria-label="Grid settings"], [aria-label="Настройки сетки"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
   await pause(400)
+  // Тумблер ищется по имени, а не по порядку: с появлением «переноса подписей»
+  // третий по счёту свитч перестал быть «убрать New Session».
   const clickThirdSwitch = `(() => {
-    const modal = document.querySelector('.pg-modal')
-    const switches = modal ? modal.querySelectorAll('[role="switch"]') : []
-    switches[2]?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
-    return true
+    const knob = document.querySelector('[data-pg-switch="hideNewSession"] .pg-switch')
+    if (knob) knob.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
+    return knob !== null
   })()`
   await evaluate(clickThirdSwitch)
   await pause(400)
   const hidden = await evaluate(`(() => {
-    const modal = document.querySelector('.pg-modal')
-    const switches = modal ? modal.querySelectorAll('[role="switch"]') : []
+    const knob = document.querySelector('[data-pg-switch="hideNewSession"] [role="switch"]')
     const button = ${NEW_SESSION_ROW}
     return {
-      checked: switches[2] ? switches[2].getAttribute('aria-checked') : null,
+      checked: knob ? knob.getAttribute('aria-checked') : null,
       display: button ? getComputedStyle(button).display : null,
       label: button ? button.getAttribute('aria-label') : null,
       stored: window.localStorage.getItem(${JSON.stringify(STORE_KEY)}),
