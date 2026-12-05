@@ -804,8 +804,8 @@ try {
   }
   await shot('settings.png')
   check('панель настроек открылась', dialog.open === true)
-  check('двенадцать числовых настроек', dialog.inputs === 12, dialog.inputs)
-  check('пять переключателей', dialog.switches === 5, dialog.switches)
+  check('четырнадцать числовых настроек', dialog.inputs === 14, dialog.inputs)
+  check('шесть переключателей', dialog.switches === 6, dialog.switches)
 
   // Выравнивание: два ряда по три сегмента. Проверяем не разметку, а то, что
   // клик меняет реальную CSS-функцию плитки, попадает в раскладку и что центр
@@ -914,6 +914,68 @@ try {
   await pause(300)
   check('выключение возвращает однострочное многоточие',
     (await evaluate(`!!document.querySelector('[data-pg-wrap="true"]')`)) === false)
+
+  // Кегль подписи и размер иконки — два отдельных числа, а замочек связывает
+  // именно ИЗМЕНЕНИЯ: +1 к тексту даёт +1 к иконке, и разница сохраняется.
+  const setNumber = async (name, value) => {
+    const applied = await evaluate(`(() => {
+      const input = document.querySelector('[data-pg-number="${name}"] .pg-input')
+      if (!input) return false
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+      setter.call(input, '${value}')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      return true
+    })()`)
+    await pause(300)
+    return applied
+  }
+  const toggleSwitch = async (name) => {
+    await evaluate(`(() => {
+      const knob = document.querySelector('[data-pg-switch="${name}"] .pg-switch')
+      if (knob) knob.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
+      return true
+    })()`)
+    await pause(250)
+  }
+  const sizeState = () => evaluate(`(() => {
+    const tile = document.querySelector('.pg-tile')
+    const label = tile ? tile.querySelector('.pg-tile-text') : null
+    const frame = tile ? tile.querySelector('.pg-glyph') : null
+    const stored = JSON.parse(localStorage.getItem(${JSON.stringify(STORE_KEY)}) || '{}')
+    return {
+      font: label ? parseFloat(getComputedStyle(label).fontSize) : null,
+      glyph: frame ? Math.round(frame.getBoundingClientRect().width) : null,
+      labelFont: stored.labelFont,
+      glyphSize: stored.glyphSize,
+      lock: stored.lockSizes,
+    }
+  })()`)
+
+  // Подписи выключены предыдущей проверкой — включаем, иначе кегль не измерить.
+  await toggleSwitch('labels')
+  const sizeApplied = await setNumber('labelFont', 13)
+  await setNumber('glyphSize', 20)
+  const sized = await sizeState()
+  check('кегль подписи применяется к тексту', sizeApplied === true && sized.font === 13, sized)
+  check('размер иконки меняется отдельно от текста',
+    sized.glyph === 20 && sized.labelFont === 13, sized)
+
+  await toggleSwitch('lockSizes')
+  await setNumber('labelFont', 14) // +1 к тексту
+  const locked = await sizeState()
+  check('замочек двигает размеры на одну и ту же величину',
+    locked.lock === true && locked.labelFont === 14 && locked.glyphSize === 21, locked)
+  check('иконка на экране выросла вместе с числом', locked.glyph === 21, locked)
+
+  // Вернуть дефолты и выключить замочек.
+  await toggleSwitch('lockSizes')
+  await setNumber('labelFont', 11)
+  await setNumber('glyphSize', 16)
+  await toggleSwitch('labels')
+  const restoredSizes = await sizeState()
+  check('размеры возвращаются к дефолту',
+    restoredSizes.labelFont === 11 && restoredSizes.glyphSize === 16 && restoredSizes.lock === false,
+    restoredSizes)
   check('размещение по каждой панели', dialog.selects === wide.panels,
     { selects: dialog.selects, panels: wide.panels })
 
@@ -1109,17 +1171,22 @@ try {
   // воздухом вокруг блока (верхний считается от нижней видимой границы соседа).
   await evaluate(`document.querySelector('[aria-label="Grid settings"], [aria-label="Настройки сетки"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
   await pause(400)
+  // Поля ищутся по `data-pg-number`, а не по порядку: с появлением кегля и
+  // размера иконки четвёртое поле перестало быть «верхним отступом».
   const insetsApplied = await evaluate(`(() => {
     const modal = document.querySelector('.pg-modal')
-    const inputs = modal ? [...modal.querySelectorAll('.pg-input')] : []
-    if (inputs.length < 10) return { ok: false, count: inputs.length }
+    if (!modal) return { ok: false, count: 0 }
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
-    const values = ['18', '22', '4', '60']
-    for (let i = 0; i < 4; i += 1) {
-      setter.call(inputs[4 + i], values[i])
-      inputs[4 + i].dispatchEvent(new Event('input', { bubbles: true }))
+    const values = { insetTop: 18, insetBottom: 22, glowPad: 4, glowStrength: 60 }
+    let count = 0
+    for (const [name, value] of Object.entries(values)) {
+      const input = modal.querySelector('[data-pg-number="' + name + '"] .pg-input')
+      if (!input) continue
+      setter.call(input, String(value))
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      count += 1
     }
-    return { ok: true }
+    return { ok: count === 4, count }
   })()`)
   await pause(500)
   await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
@@ -1158,7 +1225,7 @@ try {
     await evaluate(`document.querySelector('[aria-label="Grid settings"], [aria-label="Настройки сетки"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
     await pause(350)
     await evaluate(`(() => {
-      const input = [...document.querySelectorAll('.pg-modal .pg-input')][7]
+      const input = document.querySelector('.pg-modal [data-pg-number="glowStrength"] .pg-input')
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
       setter.call(input, '${value}')
       input.dispatchEvent(new Event('input', { bubbles: true }))
@@ -1183,11 +1250,11 @@ try {
   await pause(400)
   const colsSix = await evaluate(`(() => {
     const modal = document.querySelector('.pg-modal')
-    const inputs = modal ? [...modal.querySelectorAll('.pg-input')] : []
-    if (inputs.length < 8) return { ok: false }
+    const input = modal ? modal.querySelector('[data-pg-number="trayCols"] .pg-input') : null
+    if (!input) return { ok: false }
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
-    setter.call(inputs[8], '6')
-    inputs[8].dispatchEvent(new Event('input', { bubbles: true }))
+    setter.call(input, '6')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
     return { ok: true }
   })()`)
   await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)

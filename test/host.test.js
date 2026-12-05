@@ -112,6 +112,7 @@ test('readDefaults отдаёт дефолты для пустого и мусо
     showLabels: false, wrapLabels: false, compact: true, hideNewSession: false, pinGrid: true,
     trayCols: 4, trayRows: 4, trayCell: 30, trayGap: 4,
     alignX: 'center', alignY: 'center',
+    labelFont: 11, glyphSize: 16, lockSizes: false,
   }
   assert.deepEqual(ns.readDefaults(undefined), expected)
   assert.deepEqual(ns.readDefaults(null), expected)
@@ -121,6 +122,7 @@ test('readDefaults отдаёт дефолты для пустого и мусо
     glowPad: NaN, glowStrength: 'ярко', showLabels: 'да', wrapLabels: 'да', hideNewSession: 'да',
     compact: 'да', pinGrid: 'да', trayCols: null, trayRows: 'нет', trayCell: {}, trayGap: [],
     alignX: 'по диагонали', alignY: 42,
+    labelFont: 'нет', glyphSize: null, lockSizes: 'да',
   }), expected)
 })
 
@@ -130,11 +132,13 @@ test('readDefaults принимает значения оператора', () =
     glowPad: 4, glowStrength: 60, showLabels: true, wrapLabels: true, compact: false, hideNewSession: true,
     pinGrid: false, trayCols: 3, trayRows: 2, trayCell: 26, trayGap: 2,
     alignX: 'left', alignY: 'bottom',
+    labelFont: 13, glyphSize: 20, lockSizes: true,
   }), {
     cols: 5, rows: 2, cell: 40, gap: 6, insetTop: 12, insetBottom: 18,
     glowPad: 4, glowStrength: 60, showLabels: true, wrapLabels: true, compact: false, hideNewSession: true,
     pinGrid: false, trayCols: 3, trayRows: 2, trayCell: 26, trayGap: 2,
     alignX: 'left', alignY: 'bottom',
+    labelFont: 13, glyphSize: 20, lockSizes: true,
   })
 })
 
@@ -146,12 +150,14 @@ test('readDefaults зажимает диапазоны и понимает volat
     showLabels: volatile(true), wrapLabels: volatile(true), hideNewSession: volatile(true), pinGrid: volatile(false),
     compact: volatile(false), trayCols: 99, trayRows: 0, trayCell: volatile(5), trayGap: 99,
     alignX: volatile('right'), alignY: volatile('top'),
+    labelFont: 99, glyphSize: volatile(2), lockSizes: volatile(true),
   }), {
     cols: 8, rows: 1, cell: 22, gap: 12, insetTop: 32, insetBottom: 0,
     glowPad: 16, glowStrength: 400,
     showLabels: true, wrapLabels: true, compact: false, hideNewSession: true, pinGrid: false,
     trayCols: 6, trayRows: 1, trayCell: 22, trayGap: 12,
     alignX: 'right', alignY: 'top',
+    labelFont: 20, glyphSize: 12, lockSizes: true,
   })
 })
 
@@ -180,6 +186,7 @@ test('GET /panels-grid/config отдаёт дефолты раскладки', (
       showLabels: false, wrapLabels: false, compact: true, hideNewSession: false, pinGrid: true,
       trayCols: 4, trayRows: 4, trayCell: 30, trayGap: 4,
       alignX: 'center', alignY: 'center',
+      labelFont: 11, glyphSize: 16, lockSizes: false,
     },
   })
 })

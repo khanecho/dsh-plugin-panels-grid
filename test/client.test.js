@@ -371,8 +371,10 @@ test('замеры видят разметку 0.2.2: список — это na
   assert.match(source, /closest\('\[data-slot="sidebar"\]'\)/,
     'сосед сверху ищется по цепочке предков внутри слота сайдбара, а не по одному previousElementSibling')
   assert.match(source, /function neighbourAbove\(/, 'поиск соседа сверху вынесен в функцию')
-  assert.match(source, /function clipTopOf\(/, 'подъём ограничен верхом прокручиваемой секции')
-  assert.match(source, /naturalTop - clipTop/, 'подъём не заходит за верхний край своей прокрутки')
+  assert.match(source, /function clipBoxOf\(/, 'подъём ограничен верхом прокручиваемой секции')
+  assert.match(source, /naturalTop - clip\.top/, 'подъём не заходит за верхний край своей прокрутки')
+  assert.match(source, /\+ \(prevScrolls \? 0 : scroll\)/,
+    'замер приводится к непрокрученному состоянию: сосед вне секции не едет вместе с ней')
   assert.match(source, /node\.clientWidth/, 'ширина трака меряется по clientWidth узла сетки')
   assert.match(source, /new ResizeObserver\(measure\)/, 'смена ширины сайдбара пересчитывает траки')
   assert.match(source, /setProperty\('--pg-lift'/, 'подъём пишется CSS-переменной на корень')
@@ -829,6 +831,54 @@ test('перенос подписей: гейт, число строк из вы
     'у трея своя переменная: он живёт в портале')
 })
 
+test('кегль подписи и размер иконки: отдельные числа, замочек связывает изменения', () => {
+  const harness = reactHarness()
+  const bundle = loadBundle({ react: harness.react, reactDom: { createPortal: (node) => node } })
+  const fake = fakeClientCtx(entriesOf(THREE_PANELS))
+  bundle.exports.apply(fake.ctx)
+  const Grid = fake.registrations[0].component
+  const en = fake.dicts.find((entry) => entry.locale === 'en').dict
+  const render = () => {
+    harness.reset()
+    return renderGrid(Grid, { panels: THREE_PANELS, pgT: (key) => en[key] ?? key })
+  }
+  const row = (label) => findElement(harness, (props) => props.label === label
+    && typeof props.onChange === 'function')
+
+  harness.set(4, true) // settingsOpen
+  const first = render()
+  assert.match(first, /--pg-label-font:11px/, 'по умолчанию кегль 11px')
+  assert.match(first, /class="pg-glyph" style="width:16px;height:16px"/, 'иконка 16px по умолчанию')
+
+  // Замочек выключен — числа независимы.
+  row('Text size (px)').props.onChange('14')
+  assert.equal(harness.get(1).labelFont, 14, 'кегль записан')
+  assert.equal(harness.get(1).glyphSize, 16, 'без замочка иконка не едет за текстом')
+
+  render()
+  row('Link sizes').props.onChange(true)
+  assert.equal(harness.get(1).lockSizes, true, 'замочек включён')
+
+  render()
+  row('Text size (px)').props.onChange('15') // +1 к кеглю
+  assert.equal(harness.get(1).labelFont, 15)
+  assert.equal(harness.get(1).glyphSize, 17, 'иконка прибавила ровно столько же, а не стала равна кеглю')
+
+  render()
+  row('Icon size (px)').props.onChange('20') // +3 к иконке
+  assert.equal(harness.get(1).glyphSize, 20)
+  assert.equal(harness.get(1).labelFont, 18, 'кегль прибавил ровно столько же')
+
+  const stored = bundle.localStorage.getItem(STORE_KEY)
+  assert.match(stored, /"labelFont":18/, 'кегль сохранён')
+  assert.match(stored, /"glyphSize":20/, 'иконка сохранена')
+  assert.match(stored, /"lockSizes":true/, 'замочек сохранён')
+
+  const after = render()
+  assert.match(after, /--pg-label-font:18px/, 'кегль ушёл в CSS-переменную')
+  assert.match(after, /class="pg-glyph" style="width:20px;height:20px"/, 'кадр иконки вырос вместе с числом')
+})
+
 test('неизвестное выравнивание падает в центр, валидное подхватывается из localStorage', () => {
   const bad = loadBundle()
   bad.localStorage.setItem(STORE_KEY, JSON.stringify({ v: 1, alignX: 'diagonal', alignY: 42, slots: [], pool: [] }))
@@ -891,10 +941,10 @@ test('панель настроек — пять групп со сводкам�
   assert.deepEqual(order, ['grid', 'spacing', 'glow', 'tray', 'placement'],
     'порядок групп: сетка → отступы → свечение → трей → размещение')
   assert.equal((html.match(/aria-expanded=/g) ?? []).length, 5, 'у каждой группы своя ручка раскрытия')
-  assert.equal((html.match(/role="switch"/g) ?? []).length, 5,
-    'подписи, перенос подписей, пустые ряды, New Session и прижатие сетки')
-  assert.equal((html.match(/class="pg-input"/g) ?? []).length, 12,
-    '2×2 в сетке, два отступа, охват и яркость свечения, четыре настройки трея')
+  assert.equal((html.match(/role="switch"/g) ?? []).length, 6,
+    'подписи, перенос подписей, связанные размеры, пустые ряды, New Session и прижатие сетки')
+  assert.equal((html.match(/class="pg-input"/g) ?? []).length, 14,
+    'колонки/ряды/высота/зазор/кегль/иконка, два отступа, охват и яркость свечения, четыре настройки трея')
   assert.equal((html.match(/class="pg-section-body"/g) ?? []).length, 5)
   assert.equal((html.match(/hidden=""/g) ?? []).length, 3,
     'по умолчанию свёрнуты отступы, свечение и трей')

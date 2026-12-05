@@ -8,6 +8,18 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Added
 
+- **Label text size and icon size are settings of their own, with a link between
+  them.** Two numbers in the **Grid** group: `labelFont` (8..20px, default 11) drives
+  `--pg-label-font` and feeds the wrapping math — a larger size means fewer lines, so
+  the clamp never eats a line that does not fit; `glyphSize` (12..28px, default 16) is
+  both the glyph frame and the `size` prop handed to the relayed panel, so icons grow
+  with their box instead of overflowing it (an `svg` inside the frame is capped at
+  100%). The **Link sizes** switch (`lockSizes`) ties *changes*, not values: +1 to the
+  text is +1 to the icon, so a deliberate difference — 6 and 15 in the example — is
+  preserved through edits; when one number hits the end of its range the other moves
+  by the amount the first actually moved. Both fields are part of the layout and of the
+  fresh-layout defaults, and both are clamped on load.
+
 - **Long labels can wrap, as far as the row height allows.** A new switch in the
   **Grid** group — *Wrap labels* (`wrapLabels`, off by default) — turns the single-line
   ellipsis into a multi-line clamp. The number of lines is not guessed: it is computed
