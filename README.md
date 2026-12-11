@@ -39,13 +39,15 @@ back. Measured in a live browser: the workspace region grew from 186px to 262px.
   while editing.
 - **Resize by dragging an edge.** In edit mode the right edge changes the number
   of columns and the bottom edge changes the number of rows.
-- **Settings panel** — the sliders button, organised into five collapsible groups:
+- **Settings panel** — the sliders button, organised into six collapsible groups:
   **Grid** (columns, rows, row height, gap, the horizontal and vertical alignment
   of the icon + label pair, label text size and icon size — separate, with an optional
   link that moves both by the same amount — labels under the icons and their wrapping,
   compact mode,
   hiding the native “New Session” button, keeping the grid in place), **Spacing** (the two insets, plus a
-  *Match top* chip when they differ), **Glow** (four presets — off, soft, standard,
+  *Match top* chip when they differ), **Control column** (three gaps: between the
+  edit/settings/tray buttons, from the grid to that column, and from the column to
+  the sidebar wall), **Glow** (four presets — off, soft, standard,
   strong — over the raw reach and brightness numbers), **Tray** (its columns, max
   rows, row height and gap) and **Placement** (per-panel slot assignment), with a
   layout reset in the footer. Each header shows the current values, so a closed
@@ -204,7 +206,7 @@ account/quota widgets are left out of the frame.
 
 | Edit mode | Settings | Tray over the sidebar | Collapsed sidebar (rail) |
 |---|---|---|---|
-| <img src="docs/edit-mode.png" alt="Edit mode: draggable tiles with remove badges, dashed empty slots and resize handles" width="240"> | <img src="docs/settings.png" alt="Settings panel: five collapsible groups — Grid, Spacing, Glow, Tray and Placement — each header carrying its current values, with the grid and placement groups open" width="420"> | <img src="docs/tray.png" alt="The panels tray opened over the sidebar: ten panel buttons in a four-column grid, with a count badge on the tray button and the workspace list still visible below" width="240"> | <img src="docs/rail.png" alt="Collapsed sidebar with the compact grid glyph among the native panel icons" width="240"> |
+| <img src="docs/edit-mode.png" alt="Edit mode: draggable tiles with remove badges, dashed empty slots and resize handles" width="240"> | <img src="docs/settings.png" alt="Settings panel: six collapsible groups — Grid, Spacing, Control column, Glow, Tray and Placement — each header carrying its current values, with the grid and placement groups open" width="420"> | <img src="docs/tray.png" alt="The panels tray opened over the sidebar: ten panel buttons in a four-column grid, with a count badge on the tray button and the workspace list still visible below" width="240"> | <img src="docs/rail.png" alt="Collapsed sidebar with the compact grid glyph among the native panel icons" width="240"> |
 
 ## Configuration
 
@@ -219,6 +221,9 @@ profile's `cordis.patch.yml`:
     rows: 5
     cell: 34      # row height in px (22..72)
     gap: 4        # gap in px (0..12)
+    ctrlGap: 4        # gap between the control-column buttons (0..12)
+    ctrlGapLeft: 6    # grid to the control column (0..24)
+    ctrlGapRight: 0   # control column to the sidebar wall (0..24)
     insetTop: 5   # space above the grid block in px (0..32)
     insetBottom: 5  # space below the grid block in px (0..32)
     glowPad: 6      # hover glow reach, px on every side (0..16)
@@ -250,7 +255,7 @@ auto-generated form for it — the sidebar **settings** panel is the way to chan
 the layout, and this entry only carries the defaults for a fresh one.
 
 The user's own arrangement lives in the browser: `localStorage` key
-`dsh-panels-grid.v1` (`cols`, `rows`, `cell`, `gap`, `insetTop`, `insetBottom`,
+`dsh-panels-grid.v1` (`cols`, `rows`, `cell`, `gap`, `ctrlGap`, `ctrlGapLeft`, `ctrlGapRight`, `insetTop`, `insetBottom`,
 `glowPad`, `glowStrength`, `showLabels`, `wrapLabels`, `compact`,
 `hideNewSession`, `pinGrid`, `trayCols`, `trayRows`, `trayCell`, `trayGap`, `alignX`,
 `alignY`, `labelFont`, `glyphSize`, `lockSizes`, `slots`, `pool`). It is per-browser UI state, not host configuration. The key did not change

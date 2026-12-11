@@ -107,7 +107,8 @@ test('ни хост, ни клиент не импортируют пакеты 
 
 test('readDefaults отдаёт дефолты для пустого и мусорного входа', () => {
   const expected = {
-    cols: 2, rows: 5, cell: 34, gap: 4, insetTop: 5, insetBottom: 5,
+    cols: 2, rows: 5, cell: 34, gap: 4, ctrlGap: 4, ctrlGapLeft: 6, ctrlGapRight: 0,
+    insetTop: 5, insetBottom: 5,
     glowPad: 6, glowStrength: 100,
     showLabels: false, wrapLabels: false, compact: true, hideNewSession: false, pinGrid: true,
     trayCols: 4, trayRows: 4, trayCell: 30, trayGap: 4,
@@ -118,7 +119,8 @@ test('readDefaults отдаёт дефолты для пустого и мусо
   assert.deepEqual(ns.readDefaults(null), expected)
   assert.deepEqual(ns.readDefaults({}), expected)
   assert.deepEqual(ns.readDefaults({
-    cols: 'нет', rows: null, cell: {}, gap: [], insetTop: 'да', insetBottom: null,
+    cols: 'нет', rows: null, cell: {}, gap: [], ctrlGap: [], ctrlGapLeft: 'да', ctrlGapRight: null,
+    insetTop: 'да', insetBottom: null,
     glowPad: NaN, glowStrength: 'ярко', showLabels: 'да', wrapLabels: 'да', hideNewSession: 'да',
     compact: 'да', pinGrid: 'да', trayCols: null, trayRows: 'нет', trayCell: {}, trayGap: [],
     alignX: 'по диагонали', alignY: 42,
@@ -128,13 +130,15 @@ test('readDefaults отдаёт дефолты для пустого и мусо
 
 test('readDefaults принимает значения оператора', () => {
   assert.deepEqual(ns.readDefaults({
-    cols: 5, rows: 2, cell: 40, gap: 6, insetTop: 12, insetBottom: 18,
+    cols: 5, rows: 2, cell: 40, gap: 6, ctrlGap: 2, ctrlGapLeft: 14, ctrlGapRight: 8,
+    insetTop: 12, insetBottom: 18,
     glowPad: 4, glowStrength: 60, showLabels: true, wrapLabels: true, compact: false, hideNewSession: true,
     pinGrid: false, trayCols: 3, trayRows: 2, trayCell: 26, trayGap: 2,
     alignX: 'left', alignY: 'bottom',
     labelFont: 13, glyphSize: 20, lockSizes: true,
   }), {
-    cols: 5, rows: 2, cell: 40, gap: 6, insetTop: 12, insetBottom: 18,
+    cols: 5, rows: 2, cell: 40, gap: 6, ctrlGap: 2, ctrlGapLeft: 14, ctrlGapRight: 8,
+    insetTop: 12, insetBottom: 18,
     glowPad: 4, glowStrength: 60, showLabels: true, wrapLabels: true, compact: false, hideNewSession: true,
     pinGrid: false, trayCols: 3, trayRows: 2, trayCell: 26, trayGap: 2,
     alignX: 'left', alignY: 'bottom',
@@ -145,14 +149,16 @@ test('readDefaults принимает значения оператора', () =
 test('readDefaults зажимает диапазоны и понимает volatile-обёртку', () => {
   const volatile = (value) => ({ get: () => value })
   assert.deepEqual(ns.readDefaults({
-    cols: 999, rows: -4, cell: 10, gap: 99, insetTop: 999, insetBottom: -5,
+    cols: 999, rows: -4, cell: 10, gap: 99, ctrlGap: 99, ctrlGapLeft: volatile(-3), ctrlGapRight: 999,
+    insetTop: 999, insetBottom: -5,
     glowPad: 99, glowStrength: 999,
     showLabels: volatile(true), wrapLabels: volatile(true), hideNewSession: volatile(true), pinGrid: volatile(false),
     compact: volatile(false), trayCols: 99, trayRows: 0, trayCell: volatile(5), trayGap: 99,
     alignX: volatile('right'), alignY: volatile('top'),
     labelFont: 99, glyphSize: volatile(2), lockSizes: volatile(true),
   }), {
-    cols: 8, rows: 1, cell: 22, gap: 12, insetTop: 32, insetBottom: 0,
+    cols: 8, rows: 1, cell: 22, gap: 12, ctrlGap: 12, ctrlGapLeft: 0, ctrlGapRight: 24,
+    insetTop: 32, insetBottom: 0,
     glowPad: 16, glowStrength: 400,
     showLabels: true, wrapLabels: true, compact: false, hideNewSession: true, pinGrid: false,
     trayCols: 6, trayRows: 1, trayCell: 22, trayGap: 12,
@@ -181,7 +187,8 @@ test('GET /panels-grid/config отдаёт дефолты раскладки', (
   assert.deepEqual(JSON.parse(response.body), {
     ok: true,
     config: {
-      cols: 3, rows: 2, cell: 34, gap: 4, insetTop: 5, insetBottom: 5,
+      cols: 3, rows: 2, cell: 34, gap: 4, ctrlGap: 4, ctrlGapLeft: 6, ctrlGapRight: 0,
+      insetTop: 5, insetBottom: 5,
       glowPad: 6, glowStrength: 100,
       showLabels: false, wrapLabels: false, compact: true, hideNewSession: false, pinGrid: true,
       trayCols: 4, trayRows: 4, trayCell: 30, trayGap: 4,

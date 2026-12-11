@@ -804,7 +804,7 @@ try {
   }
   await shot('settings.png')
   check('панель настроек открылась', dialog.open === true)
-  check('четырнадцать числовых настроек', dialog.inputs === 14, dialog.inputs)
+  check('семнадцать числовых настроек', dialog.inputs === 17, dialog.inputs)
   check('шесть переключателей', dialog.switches === 6, dialog.switches)
 
   // Выравнивание: два ряда по три сегмента. Проверяем не разметку, а то, что
@@ -1020,18 +1020,18 @@ try {
       }),
     }
   })()`)
-  check('пять групп: сетка, отступы, свечение, трей, размещение',
+  check('шесть групп: сетка, отступы, колонка управления, свечение, трей, размещение',
     groups.open === true
-      && JSON.stringify(groups.keys) === JSON.stringify(['grid', 'spacing', 'glow', 'tray', 'placement']),
+      && JSON.stringify(groups.keys) === JSON.stringify(['grid', 'spacing', 'controls', 'glow', 'tray', 'placement']),
     groups.keys)
   check('каждая голова — кнопка со своим aria-expanded',
-    groups.expanded.length === 5 && groups.expanded.every((value) => value === 'true' || value === 'false'),
+    groups.expanded.length === 6 && groups.expanded.every((value) => value === 'true' || value === 'false'),
     groups.expanded)
   check('у каждой группы есть сводка значений',
-    groups.sums.length === 5 && groups.sums.every((value) => value.length > 0), groups.sums)
+    groups.sums.length === 6 && groups.sums.every((value) => value.length > 0), groups.sums)
   check('по умолчанию открыты сетка и размещение, остальные свёрнуты',
     groups.bodies[0] > 0 && groups.bodies[1] === 0 && groups.bodies[2] === 0
-      && groups.bodies[3] === 0 && groups.bodies[4] > 0,
+      && groups.bodies[3] === 0 && groups.bodies[4] === 0 && groups.bodies[5] > 0,
     groups.bodies)
 
   const toggled = await evaluate(`(() => {
@@ -1205,6 +1205,122 @@ try {
   check('отступы сохранены в раскладке',
     typeof insetStored === 'string' && insetStored.includes('"insetTop":18')
       && insetStored.includes('"insetBottom":22'), insetStored)
+
+  // Зазоры колонки управления: между кнопками, до сетки слева и до стенки
+  // справа. Проверяется реальная геометрия, а не запись в раскладке: правое
+  // поле колонки сужает сетку, поэтому вместе с зазорами сверяется и её ширина.
+  const ctrlBefore = await evaluate(`(() => {
+    const root = document.querySelector('[data-pg-root="grid"]')
+    const grid = document.querySelector('.pg-grid')
+    const controls = document.querySelector('.pg-controls')
+    if (!root || !grid || !controls) return { ok: false }
+    return {
+      ok: true,
+      main: Math.round(grid.getBoundingClientRect().width),
+      left: Math.round(controls.getBoundingClientRect().left - grid.getBoundingClientRect().right),
+      right: Math.round(root.getBoundingClientRect().right - controls.getBoundingClientRect().right),
+    }
+  })()`)
+  await evaluate(`document.querySelector('[aria-label="Grid settings"], [aria-label="Настройки сетки"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
+  await pause(400)
+  const ctrlApplied = await evaluate(`(() => {
+    const modal = document.querySelector('.pg-modal')
+    if (!modal) return { ok: false, count: 0 }
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+    const values = { ctrlGap: 9, ctrlGapLeft: 14, ctrlGapRight: 12 }
+    let count = 0
+    for (const [name, value] of Object.entries(values)) {
+      const input = modal.querySelector('[data-pg-number="' + name + '"] .pg-input')
+      if (!input) continue
+      setter.call(input, String(value))
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      count += 1
+    }
+    return { ok: count === 3, count }
+  })()`)
+  await pause(400)
+  await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+  await pause(350)
+  const ctrlGaps = await evaluate(`(() => {
+    const root = document.querySelector('[data-pg-root="grid"]')
+    const grid = document.querySelector('.pg-grid')
+    const controls = document.querySelector('.pg-controls')
+    if (!root || !grid || !controls) return { ok: false }
+    const buttons = [...controls.querySelectorAll(':scope > .pg-btn')]
+    const rootRect = root.getBoundingClientRect()
+    const gridRect = grid.getBoundingClientRect()
+    const controlsRect = controls.getBoundingClientRect()
+    return {
+      ok: buttons.length >= 2,
+      left: Math.round(controlsRect.left - gridRect.right),
+      right: Math.round(rootRect.right - controlsRect.right),
+      between: buttons.length >= 2
+        ? Math.round(buttons[1].getBoundingClientRect().top - buttons[0].getBoundingClientRect().bottom)
+        : null,
+      main: Math.round(gridRect.width),
+      stored: window.localStorage.getItem(${JSON.stringify(STORE_KEY)}),
+    }
+  })()`)
+  await shot('control-gaps.png')
+  // Допуск по левому зазору — до 2px: остаток от целых траков остаётся внутри
+  // элемента сетки у правого края.
+  check('настройка колонки: три зазора становятся реальной геометрией',
+    ctrlApplied.ok === true && ctrlGaps.ok === true
+      && Math.abs(ctrlGaps.left - 14) <= 2
+      && Math.abs(ctrlGaps.right - 12) <= 1
+      && ctrlGaps.between === 9,
+    { applied: ctrlApplied, gaps: ctrlGaps })
+  // Сетка сужается ровно на прибавку обоих горизонтальных зазоров: правое поле
+  // колонки отнимает место у неё, а не выходит за стенку сайдбара.
+  const shrinkExpected = (14 - ctrlBefore.left) + (12 - ctrlBefore.right)
+  check('правое поле колонки сужает сетку, а не вылезает за стенку',
+    ctrlBefore.ok === true && ctrlGaps.main < ctrlBefore.main
+      && Math.abs((ctrlBefore.main - ctrlGaps.main) - shrinkExpected) <= 2,
+    { before: ctrlBefore, after: ctrlGaps, expected: shrinkExpected })
+  check('зазоры колонки сохранены в раскладке',
+    typeof ctrlGaps.stored === 'string' && ctrlGaps.stored.includes('"ctrlGap":9')
+      && ctrlGaps.stored.includes('"ctrlGapLeft":14')
+      && ctrlGaps.stored.includes('"ctrlGapRight":12'), ctrlGaps.stored)
+
+  // Вернуть дефолты: дальше по сценарию геометрия сетки ожидается прежней.
+  await evaluate(`document.querySelector('[aria-label="Grid settings"], [aria-label="Настройки сетки"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))`)
+  await pause(400)
+  const ctrlRestored = await evaluate(`(() => {
+    const modal = document.querySelector('.pg-modal')
+    if (!modal) return { ok: false }
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+    const values = { ctrlGap: 4, ctrlGapLeft: 6, ctrlGapRight: 0 }
+    for (const [name, value] of Object.entries(values)) {
+      const input = modal.querySelector('[data-pg-number="' + name + '"] .pg-input')
+      if (!input) continue
+      setter.call(input, String(value))
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    return { ok: true }
+  })()`)
+  await pause(400)
+  await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+  await pause(350)
+  const ctrlBack = await evaluate(`(() => {
+    const root = document.querySelector('[data-pg-root="grid"]')
+    const grid = document.querySelector('.pg-grid')
+    const controls = document.querySelector('.pg-controls')
+    if (!root || !grid || !controls) return { ok: false }
+    const buttons = [...controls.querySelectorAll(':scope > .pg-btn')]
+    return {
+      ok: true,
+      right: Math.round(root.getBoundingClientRect().right - controls.getBoundingClientRect().right),
+      between: buttons.length >= 2
+        ? Math.round(buttons[1].getBoundingClientRect().top - buttons[0].getBoundingClientRect().bottom)
+        : null,
+      main: Math.round(grid.getBoundingClientRect().width),
+    }
+  })()`)
+  check('дефолтные зазоры колонки возвращают прежнюю геометрию',
+    ctrlRestored.ok === true && ctrlBack.ok === true
+      && ctrlBack.right === 0 && ctrlBack.between === 4
+      && Math.abs(ctrlBack.main - ctrlBefore.main) <= 1,
+    { then: ctrlGaps, now: ctrlBack })
 
   // Охват и яркость свечения — тоже числа в настройках.
   const glowTuned = await evaluate(HOVER_STATE)

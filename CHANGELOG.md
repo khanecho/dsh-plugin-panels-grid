@@ -8,6 +8,22 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Added
 
+- **The three gaps around the control column are settings of their own.** The edit,
+  settings and tray buttons form a column to the right of the grid, and all three
+  distances around it are now numbers in a new **Control column** group: `ctrlGap`
+  (0..12, default 4) — between the buttons, `ctrlGapLeft` (0..24, default 6) — from
+  the grid to the column, which used to be a hard-coded `gap: 6px` on the root — and
+  `ctrlGapRight` (0..24, default 0) — from the column to the sidebar wall, a
+  `margin-right` on the column itself. The right gap is not air around the block but
+  room taken from the grid: `.pg-main` shrinks and `useTrackWidth` recomputes the
+  whole-pixel tracks through its `ResizeObserver`, so the grid narrows by exactly the
+  sum of both horizontal gaps instead of sliding under the wall or out of the row
+  (measured live: 14 left and 12 right take the grid from 226px to 206px, with 9px
+  between the buttons). The values reach CSS as `--pg-ctrl-gap`,
+  `--pg-ctrl-gap-left` and `--pg-ctrl-gap-right`, are part of the stored layout and of
+  the fresh-layout defaults, and are clamped on load, so a layout stored by an earlier
+  version gets 4/6/0 — the previous geometry, unchanged.
+
 - **Label text size and icon size are settings of their own, with a link between
   them.** Two numbers in the **Grid** group: `labelFont` (8..20px, default 11) drives
   `--pg-label-font` and feeds the wrapping math — a larger size means fewer lines, so

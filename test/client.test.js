@@ -351,11 +351,16 @@ test('CSS: блок сетки занимает внутреннюю ширин�
   assert.match(root[0], /width:100%/, 'наша сетка — ровно внутренняя ширина строки')
   assert.ok(!/calc\(100% \+ 24px\)/.test(root[0]),
     'компенсации полей навигации больше нет: с 0.2.2 ширину отдаёт сама строка')
+  assert.match(root[0], /gap:var\(--pg-ctrl-gap-left,6px\)/,
+    'зазор между сеткой и колонкой управления — настройка (по умолчанию 6px)')
   assert.match(root[0], /margin:calc\(-7px - var\(--pg-lift,0px\)\) 0 calc\(var\(--pg-inset-bottom,5px\) - 12px\)/,
     'сетка съедает вертикальный padding строки, приподнимается на измеренный --pg-lift и держит настраиваемый нижний отступ')
   assert.match(css, /nav:has\(\[data-pg-root="grid"\]\)\{margin-bottom:0\}/,
     'воздух под списком панелей убирается только в режиме сетки')
-  assert.match(css, /\.pg-controls\{[^}]*gap:4px/)
+  assert.match(css, /\.pg-controls\{[^}]*gap:var\(--pg-ctrl-gap,4px\)/,
+    'зазор между кнопками колонки управления — настройка (по умолчанию 4px)')
+  assert.match(css, /\.pg-controls\{[^}]*margin-right:var\(--pg-ctrl-gap-right,0px\)/,
+    'зазор до правой стенки — тоже настройка: поле колонки, а не сетки')
   assert.match(css, /\.pg-btn\{[^}]*width:26px;height:26px/, 'утилиты крупнее прежних 20×20')
   assert.match(css, /\.pg-tray-head \.pg-btn,\.pg-modal-head \.pg-btn\{[^}]*width:20px;height:20px/,
     'крестики в шапках панелей остаются компактными')
@@ -929,7 +934,7 @@ test('edit-режим даёт ручки размера и кнопку «уб�
   assert.equal((html.match(/data-pg-empty=/g) ?? []).length, 7, 'в edit-режиме виден весь канавас')
 })
 
-test('панель настроек — пять групп со сводками, числа и свитчи на месте', () => {
+test('панель настроек — шесть групп со сводками, числа и свитчи на месте', () => {
   const { registration, t } = setupWithDict(THREE_PANELS, {
     react: reactWithStateAt(5, true),
     reactDom: { createPortal: (node) => node },
@@ -938,16 +943,16 @@ test('панель настроек — пять групп со сводкам�
   assert.match(html, /role="dialog"/)
   assert.match(html, /Panels grid/)
   const order = [...html.matchAll(/data-pg-section="([a-z]+)"/g)].map((match) => match[1])
-  assert.deepEqual(order, ['grid', 'spacing', 'glow', 'tray', 'placement'],
-    'порядок групп: сетка → отступы → свечение → трей → размещение')
-  assert.equal((html.match(/aria-expanded=/g) ?? []).length, 5, 'у каждой группы своя ручка раскрытия')
+  assert.deepEqual(order, ['grid', 'spacing', 'controls', 'glow', 'tray', 'placement'],
+    'порядок групп: сетка → отступы → колонка управления → свечение → трей → размещение')
+  assert.equal((html.match(/aria-expanded=/g) ?? []).length, 6, 'у каждой группы своя ручка раскрытия')
   assert.equal((html.match(/role="switch"/g) ?? []).length, 6,
     'подписи, перенос подписей, связанные размеры, пустые ряды, New Session и прижатие сетки')
-  assert.equal((html.match(/class="pg-input"/g) ?? []).length, 14,
-    'колонки/ряды/высота/зазор/кегль/иконка, два отступа, охват и яркость свечения, четыре настройки трея')
-  assert.equal((html.match(/class="pg-section-body"/g) ?? []).length, 5)
-  assert.equal((html.match(/hidden=""/g) ?? []).length, 3,
-    'по умолчанию свёрнуты отступы, свечение и трей')
+  assert.equal((html.match(/class="pg-input"/g) ?? []).length, 17,
+    'колонки/ряды/высота/зазор/кегль/иконка, два отступа, три зазора колонки управления, охват и яркость свечения, четыре настройки трея')
+  assert.equal((html.match(/class="pg-section-body"/g) ?? []).length, 6)
+  assert.equal((html.match(/hidden=""/g) ?? []).length, 4,
+    'по умолчанию свёрнуты отступы, колонка управления, свечение и трей')
   assert.match(html, />Grid<[\s\S]*?pg-section-sum">2×5 · 34px</, 'сводка сетки видна в закрытой и открытой группе')
   assert.match(html, /pg-section-sum">5 \/ 5 px</, 'сводка отступов')
   assert.match(html, /pg-section-sum">6px · 100%</, 'сводка свечения')
